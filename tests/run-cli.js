@@ -4,6 +4,7 @@
   var scripts = [
     'js/engine/constants.js',
     'js/engine/board.js',
+    'js/engine/patterns.js',
     'tests/engine-tests.js'
   ];
 

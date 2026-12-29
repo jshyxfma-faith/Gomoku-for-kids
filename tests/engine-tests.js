@@ -342,4 +342,324 @@
     t.equal(Board.toCoordLabel(0, 0, 13), 'A13', '13x13 top-left');
     t.equal(Board.toCoordLabel(12, 12, 13), 'M1', '13x13 bottom-right');
   });
+
+  // =========================================================
+  // Task 2: 9-Cell Pattern Recognition & Tactical Evaluator
+  // =========================================================
+
+  register('test_patterns_basic_and_jump_fours', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var PAT = root.Wuziqi.Constants.PATTERNS;
+    var SC = root.Wuziqi.Constants.SCORES;
+    t.ok(P && typeof P.classifyLine === 'function', 'Wuziqi.Patterns.classifyLine should exist');
+
+    var five = P.classifyLine('__XXXXX__');
+    t.equal(five.type, PAT.FIVE, 'XXXXX -> FIVE');
+    t.equal(five.score, SC.FIVE, 'FIVE score');
+    t.equal(five.isJump, false, 'FIVE isJump false');
+    t.deepEqual(five.matchedSpan, [2, 6], 'FIVE span');
+
+    var overline = P.classifyLine('__XXXXXXX');
+    t.equal(overline.type, PAT.FIVE, '7-in-a-row -> FIVE');
+    t.equal(overline.isJump, false, 'overline isJump false');
+    t.deepEqual(overline.matchedSpan, [2, 8], 'overline span');
+
+    var liveFour = P.classifyLine('___XXXX__');
+    t.equal(liveFour.type, PAT.LIVE_FOUR, '_XXXX_ -> LIVE_FOUR');
+    t.equal(liveFour.score, SC.LIVE_FOUR, 'LIVE_FOUR score');
+    t.equal(liveFour.isJump, false, 'LIVE_FOUR isJump false');
+    t.deepEqual(liveFour.matchedSpan, [2, 7], 'LIVE_FOUR span');
+
+    var rushLeft = P.classifyLine('__OXXXX__');
+    t.equal(rushLeft.type, PAT.RUSH_FOUR, 'OXXXX_ -> RUSH_FOUR');
+    t.equal(rushLeft.score, SC.RUSH_FOUR, 'RUSH_FOUR score');
+    t.equal(rushLeft.isJump, false, 'contiguous RUSH_FOUR left isJump false');
+    t.deepEqual(rushLeft.matchedSpan, [3, 7], 'OXXXX_ span');
+
+    var rushRight = P.classifyLine('__XXXXO__');
+    t.equal(rushRight.type, PAT.RUSH_FOUR, '_XXXXO -> RUSH_FOUR');
+    t.equal(rushRight.isJump, false, 'contiguous RUSH_FOUR right isJump false');
+    t.deepEqual(rushRight.matchedSpan, [1, 5], '_XXXXO span');
+
+    var jumpFour1 = P.classifyLine('__X_XXX__');
+    t.equal(jumpFour1.type, PAT.RUSH_FOUR, 'X_XXX -> RUSH_FOUR');
+    t.equal(jumpFour1.isJump, true, 'X_XXX isJump true');
+    t.deepEqual(jumpFour1.matchedSpan, [2, 6], 'X_XXX span');
+
+    var jumpFour2 = P.classifyLine('___XX_XX_');
+    t.equal(jumpFour2.type, PAT.RUSH_FOUR, 'XX_XX -> RUSH_FOUR');
+    t.equal(jumpFour2.isJump, true, 'XX_XX isJump true');
+    t.deepEqual(jumpFour2.matchedSpan, [3, 7], 'XX_XX span');
+
+    var jumpFour3 = P.classifyLine('__XXX_X__');
+    t.equal(jumpFour3.type, PAT.RUSH_FOUR, 'XXX_X -> RUSH_FOUR');
+    t.equal(jumpFour3.isJump, true, 'XXX_X isJump true');
+    t.deepEqual(jumpFour3.matchedSpan, [2, 6], 'XXX_X span');
+
+    var doubleRushSameLine = P.classifyLine('OX_XXX_XO');
+    t.equal(doubleRushSameLine.type, PAT.LIVE_FOUR, 'X_XXX_X -> LIVE_FOUR equivalent');
+    t.equal(doubleRushSameLine.score, SC.LIVE_FOUR, 'X_XXX_X score');
+    t.equal(doubleRushSameLine.isJump, true, 'X_XXX_X isJump true');
+
+    var sharedGapPreferContig = P.classifyLine('_X_XXXXO_');
+    t.equal(sharedGapPreferContig.type, PAT.RUSH_FOUR, 'X_XXXXO -> RUSH_FOUR');
+    t.equal(sharedGapPreferContig.isJump, false, 'prefers contiguous window sharing same gap');
+    t.deepEqual(sharedGapPreferContig.matchedSpan, [2, 6], 'X_XXXXO contiguous span');
+
+    var deadFour = P.classifyLine('OOXXXXOOO');
+    t.equal(deadFour.type, null, 'blocked both ends dead four -> null');
+    t.equal(deadFour.score, 0, 'dead four score 0');
+
+    var single = P.classifyLine('____X____');
+    t.equal(single.type, null, 'single stone -> null');
+    t.equal(single.score, 0, 'single stone score 0');
+  });
+
+  register('test_patterns_live_three_and_jump_three', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var PAT = root.Wuziqi.Constants.PATTERNS;
+    var SC = root.Wuziqi.Constants.SCORES;
+    t.ok(P && typeof P.classifyLine === 'function', 'Wuziqi.Patterns.classifyLine should exist');
+
+    var liveThreeLeft = P.classifyLine('O__XXX_OO');
+    t.equal(liveThreeLeft.type, PAT.LIVE_THREE, '__XXX_ -> LIVE_THREE');
+    t.equal(liveThreeLeft.score, SC.LIVE_THREE, 'LIVE_THREE score');
+    t.equal(liveThreeLeft.isJump, false, 'LIVE_THREE isJump false');
+
+    var liveThreeRight = P.classifyLine('O_XXX__OO');
+    t.equal(liveThreeRight.type, PAT.LIVE_THREE, '_XXX__ -> LIVE_THREE');
+    t.equal(liveThreeRight.isJump, false, 'LIVE_THREE right isJump false');
+
+    var jumpThree1 = P.classifyLine('__X_XX___');
+    t.equal(jumpThree1.type, PAT.JUMP_THREE, '_X_XX_ -> JUMP_THREE');
+    t.equal(jumpThree1.score, SC.JUMP_THREE, 'JUMP_THREE score');
+    t.equal(jumpThree1.isJump, true, '_X_XX_ isJump true');
+    t.deepEqual(jumpThree1.matchedSpan, [1, 6], '_X_XX_ span');
+
+    var jumpThree2 = P.classifyLine('___XX_X__');
+    t.equal(jumpThree2.type, PAT.JUMP_THREE, '_XX_X_ -> JUMP_THREE');
+    t.equal(jumpThree2.isJump, true, '_XX_X_ isJump true');
+    t.deepEqual(jumpThree2.matchedSpan, [2, 7], '_XX_X_ span');
+
+    var liveTwo = P.classifyLine('O__XX___O');
+    t.equal(liveTwo.type, PAT.LIVE_TWO, '__XX__ -> LIVE_TWO');
+    t.equal(liveTwo.score, SC.LIVE_TWO, 'LIVE_TWO score');
+    t.equal(liveTwo.isJump, false, 'LIVE_TWO isJump false');
+
+    var blockedTwo = P.classifyLine('OO_XX__OO');
+    t.equal(blockedTwo.type, PAT.SLEEP_TWO, 'O_XX__O -> SLEEP_TWO');
+
+    var jumpTwo1 = P.classifyLine('O_X_X__O_');
+    t.equal(jumpTwo1.type, PAT.JUMP_TWO, '_X_X__ -> JUMP_TWO');
+    t.equal(jumpTwo1.score, SC.JUMP_TWO, 'JUMP_TWO score');
+    t.equal(jumpTwo1.isJump, true, '_X_X__ isJump true');
+
+    var jumpTwo2 = P.classifyLine('_X__X_O__');
+    t.equal(jumpTwo2.type, PAT.JUMP_TWO, '_X__X_ -> JUMP_TWO');
+    t.equal(jumpTwo2.isJump, true, '_X__X_ isJump true');
+
+    var blockedJumpTwo = P.classifyLine('O_X_X_O__');
+    t.equal(blockedJumpTwo.type, PAT.SLEEP_TWO, 'O_X_X_O -> SLEEP_TWO');
+  });
+
+  register('test_patterns_blocked_jump_and_edge_walls', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(P && typeof P.classifyLine === 'function', 'Wuziqi.Patterns.classifyLine should exist');
+
+    var blockedJump1 = P.classifyLine('OOX_XX_OO');
+    t.equal(blockedJump1.type, C.PATTERNS.SLEEP_THREE, 'OX_XX_ -> SLEEP_THREE (not JUMP_THREE)');
+
+    var blockedJump2 = P.classifyLine('OO_XX_XOO');
+    t.equal(blockedJump2.type, C.PATTERNS.SLEEP_THREE, 'O_XX_XO -> SLEEP_THREE (not JUMP_THREE)');
+
+    var clampedThree = P.classifyLine('OO_XXX_OO');
+    t.equal(clampedThree.type, C.PATTERNS.SLEEP_THREE, 'O_XXX_O -> SLEEP_THREE (not LIVE_THREE)');
+
+    // Left wall: ● _ ● ● starting at col 0
+    var leftWallBoard = new Board(15);
+    leftWallBoard.place(7, 0, C.BLACK);
+    leftWallBoard.place(7, 3, C.BLACK);
+    var leftRes = P.analyzePoint(leftWallBoard, 7, 2, C.BLACK);
+    t.equal(leftRes.directions[0].type, C.PATTERNS.SLEEP_THREE, 'left wall jump-three is SLEEP_THREE');
+    t.equal(leftRes.hasJumpThree, false, 'left wall hasJumpThree false');
+
+    // Right wall: ● ● _ ● ending at col 14
+    var rightWallBoard = new Board(15);
+    rightWallBoard.place(7, 11, C.BLACK);
+    rightWallBoard.place(7, 14, C.BLACK);
+    var rightRes = P.analyzePoint(rightWallBoard, 7, 12, C.BLACK);
+    t.equal(rightRes.directions[0].type, C.PATTERNS.SLEEP_THREE, 'right wall jump-three is SLEEP_THREE');
+    t.equal(rightRes.hasJumpThree, false, 'right wall hasJumpThree false');
+
+    // Top wall: vertical ● _ ● ● starting at row 0
+    var topWallBoard = new Board(15);
+    topWallBoard.place(0, 7, C.BLACK);
+    topWallBoard.place(3, 7, C.BLACK);
+    var topRes = P.analyzePoint(topWallBoard, 2, 7, C.BLACK);
+    t.equal(topRes.directions[1].type, C.PATTERNS.SLEEP_THREE, 'top wall vertical jump-three is SLEEP_THREE');
+    t.equal(topRes.hasJumpThree, false, 'top wall hasJumpThree false');
+  });
+
+  register('test_patterns_compound_combos', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(P && typeof P.analyzePoint === 'function', 'Wuziqi.Patterns.analyzePoint should exist');
+
+    // DOUBLE_THREE: horizontal LIVE_THREE + vertical JUMP_THREE at (7, 7)
+    var bD3 = new Board(15);
+    bD3.place(7, 5, C.BLACK);
+    bD3.place(7, 6, C.BLACK);
+    bD3.place(5, 7, C.BLACK);
+    bD3.place(4, 7, C.BLACK);
+    var rD3 = P.analyzePoint(bD3, 7, 7, C.BLACK);
+    t.equal(rD3.hasLiveThree, true, 'D3 hasLiveThree');
+    t.equal(rD3.hasJumpThree, true, 'D3 hasJumpThree');
+    t.equal(rD3.isDoubleThree, true, 'D3 isDoubleThree');
+    t.equal(rD3.hasJumpPattern, true, 'D3 hasJumpPattern');
+    t.ok(rD3.score >= C.SCORES.DOUBLE_THREE, 'D3 score >= DOUBLE_THREE');
+
+    // FOUR_THREE: horizontal jump RUSH_FOUR (X_XXX) + vertical LIVE_THREE at (7, 7)
+    var b43 = new Board(15);
+    b43.place(7, 5, C.BLACK);
+    b43.place(7, 8, C.BLACK);
+    b43.place(7, 9, C.BLACK);
+    b43.place(5, 7, C.BLACK);
+    b43.place(6, 7, C.BLACK);
+    var r43 = P.analyzePoint(b43, 7, 7, C.BLACK);
+    t.equal(r43.hasRushFour, true, '43 hasRushFour');
+    t.equal(r43.hasLiveThree, true, '43 hasLiveThree');
+    t.equal(r43.isFourThree, true, '43 isFourThree');
+    t.equal(r43.hasJumpPattern, true, '43 hasJumpPattern');
+    t.ok(r43.score >= C.SCORES.FOUR_THREE && r43.score < C.SCORES.DOUBLE_FOUR, '43 score tier');
+
+    // DOUBLE_FOUR: horizontal OXXXX_ + vertical OXXXX_ at (7, 7)
+    var bD4 = new Board(15);
+    bD4.place(7, 3, C.WHITE);
+    bD4.place(7, 4, C.BLACK);
+    bD4.place(7, 5, C.BLACK);
+    bD4.place(7, 6, C.BLACK);
+    bD4.place(3, 7, C.WHITE);
+    bD4.place(4, 7, C.BLACK);
+    bD4.place(5, 7, C.BLACK);
+    bD4.place(6, 7, C.BLACK);
+    var rD4 = P.analyzePoint(bD4, 7, 7, C.BLACK);
+    t.equal(rD4.isDoubleFour, true, 'D4 isDoubleFour');
+    t.ok(rD4.score >= C.SCORES.DOUBLE_FOUR && rD4.score < C.SCORES.LIVE_FOUR, 'D4 score tier');
+
+    // DOUBLE_TWO
+    var bD2 = new Board(15);
+    bD2.place(7, 6, C.BLACK);
+    bD2.place(6, 7, C.BLACK);
+    var rD2 = P.analyzePoint(bD2, 7, 7, C.BLACK);
+    t.equal(rD2.isDoubleTwo, true, 'D2 isDoubleTwo');
+    t.ok(rD2.score >= C.SCORES.DOUBLE_TWO, 'D2 score >= DOUBLE_TWO');
+
+    // Combo attack + defend: blocks WHITE LIVE_THREE and creates BLACK LIVE_THREE at (7, 7)
+    var bCombo = new Board(15);
+    bCombo.place(7, 5, C.BLACK);
+    bCombo.place(7, 6, C.BLACK);
+    bCombo.place(5, 7, C.WHITE);
+    bCombo.place(6, 7, C.WHITE);
+    var combo = P.analyzePointCombined(bCombo, 7, 7, C.BLACK);
+    t.equal(combo.attack.hasLiveThree, true, 'combo attack LIVE_THREE');
+    t.equal(combo.defense.hasLiveThree, true, 'combo defense LIVE_THREE');
+    t.equal(combo.isComboAttackDefend, true, 'combo isComboAttackDefend true');
+    t.ok(combo.totalScore > combo.attack.score, 'combo totalScore includes defense value');
+
+    // Non-tactical overlap (LIVE_TWO + LIVE_TWO) is NOT combo attack-defend
+    var bMinor = new Board(15);
+    bMinor.place(7, 6, C.BLACK);
+    bMinor.place(6, 7, C.WHITE);
+    var minorCombo = P.analyzePointCombined(bMinor, 7, 7, C.BLACK);
+    t.equal(minorCombo.isComboAttackDefend, false, 'LIVE_TWO overlap isComboAttackDefend false');
+  });
+
+  register('test_patterns_direction_stone_coordinates', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(P && typeof P.analyzePoint === 'function', 'Wuziqi.Patterns.analyzePoint should exist');
+
+    // Placing BLACK at (7, 8) forms horizontal ● ● _ ● at cols 5, 6, (gap 7), 8
+    var board = new Board(15);
+    board.place(7, 5, C.BLACK);
+    board.place(7, 6, C.BLACK);
+    var res = P.analyzePoint(board, 7, 8, C.BLACK);
+    var horiz = res.directions[0];
+
+    t.equal(horiz.dir, 0, 'horizontal dir index');
+    t.equal(horiz.type, C.PATTERNS.JUMP_THREE, 'horizontal JUMP_THREE');
+    t.equal(horiz.isJump, true, 'horizontal isJump true');
+    t.deepEqual(horiz.stones, [[7, 5], [7, 6], [7, 8]], 'exact stone coords for ● ● _ ●');
+    t.deepEqual(horiz.emptyGaps, [[7, 4], [7, 7], [7, 9]], 'exact empty coords inside matchedSpan _XX_X_');
+    t.ok(horiz.emptyGaps.some(function (g) { return g[0] === 7 && g[1] === 7; }), 'contains skipped cell [7, 7]');
+  });
+
+  register('test_patterns_evaluate_wins_and_threats', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(P && typeof P.evaluateBoard === 'function', 'Wuziqi.Patterns.evaluateBoard should exist');
+
+    var emptyBoard = new Board(15);
+    t.equal(P.evaluateBoard(emptyBoard, C.BLACK), 0, 'empty board evaluates to 0');
+
+    // Board where BLACK has a LIVE_THREE horizontally
+    var bLive3 = new Board(15);
+    bLive3.place(7, 5, C.BLACK);
+    bLive3.place(7, 6, C.BLACK);
+    bLive3.place(7, 7, C.BLACK);
+    var evB = P.evaluateBoard(bLive3, C.BLACK);
+    var evW = P.evaluateBoard(bLive3, C.WHITE);
+    t.ok(evB >= C.SCORES.LIVE_THREE, 'BLACK live three evaluates strongly positive');
+    t.equal(evB, -evW, 'evaluateBoard is strictly antisymmetric');
+
+    // Overlap check: OOX_X_XX_OO should not double-count JUMP_THREE + SLEEP_THREE
+    var bOverlap = new Board(15);
+    bOverlap.place(7, 1, C.WHITE);
+    bOverlap.place(7, 2, C.BLACK);
+    bOverlap.place(7, 4, C.BLACK);
+    bOverlap.place(7, 6, C.BLACK);
+    bOverlap.place(7, 7, C.BLACK);
+    bOverlap.place(7, 9, C.WHITE);
+    var evOverlap = P.evaluateBoard(bOverlap, C.BLACK);
+    t.ok(evOverlap >= C.SCORES.JUMP_THREE && evOverlap < C.SCORES.JUMP_THREE + C.SCORES.SLEEP_THREE, 'no double-count of overlapping SLEEP_THREE inside JUMP_THREE');
+
+    // findThreats: LIVE_THREE creates two liveFours threat points
+    var threats = P.findThreats(bLive3, C.BLACK);
+    t.equal(threats.fives.length, 0, 'no immediate five yet');
+    t.equal(threats.liveFours.length, 2, 'two cells create LIVE_FOUR from LIVE_THREE');
+    t.ok(threats.liveFours.some(function (p) { return p.row === 7 && p.col === 4; }), 'left liveFour threat (7,4)');
+    t.ok(threats.liveFours.some(function (p) { return p.row === 7 && p.col === 8; }), 'right liveFour threat (7,8)');
+    var oppThreats = P.findThreats(bLive3, C.WHITE);
+    t.equal(oppThreats.fives.length, 0, 'white has no fives');
+    t.equal(oppThreats.liveFours.length, 0, 'white has no liveFours');
+
+    // findImmediateWins: ● ● _ ● ●
+    var bWinGap = new Board(15);
+    bWinGap.place(7, 4, C.BLACK);
+    bWinGap.place(7, 5, C.BLACK);
+    bWinGap.place(7, 7, C.BLACK);
+    bWinGap.place(7, 8, C.BLACK);
+    var winsGap = P.findImmediateWins(bWinGap, C.BLACK);
+    t.deepEqual(winsGap, [{ row: 7, col: 6 }], 'finds internal gap win');
+    var threatsGap = P.findThreats(bWinGap, C.BLACK);
+    t.equal(threatsGap.fives.length, 1, 'findThreats reports five at gap');
+    t.equal(threatsGap.fives[0].row, 7, 'five row');
+    t.equal(threatsGap.fives[0].col, 6, 'five col');
+
+    // findImmediateWins: _ ● ● ● ● _ finds both ends
+    var bWinEnds = new Board(15);
+    bWinEnds.place(5, 5, C.WHITE);
+    bWinEnds.place(5, 6, C.WHITE);
+    bWinEnds.place(5, 7, C.WHITE);
+    bWinEnds.place(5, 8, C.WHITE);
+    var winsEnds = P.findImmediateWins(bWinEnds, C.WHITE);
+    t.equal(winsEnds.length, 2, 'open four has two immediate winning cells');
+    t.ok(winsEnds.some(function (p) { return p.row === 5 && p.col === 4; }), 'left win');
+    t.ok(winsEnds.some(function (p) { return p.row === 5 && p.col === 9; }), 'right win');
+  });
 })(globalThis);
