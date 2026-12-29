@@ -10,6 +10,7 @@
     'js/coach/analyzer.js',
     'js/coach/explainer.js',
     'js/coach/review.js',
+    'js/coach/puzzles.js',
     'tests/engine-tests.js'
   ];
 

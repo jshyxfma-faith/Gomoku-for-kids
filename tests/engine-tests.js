@@ -1791,4 +1791,375 @@
       AI.chooseMove = origChooseMove;
     }
   });
+
+  // =========================================================
+  // Task 5: Five-Skill 15-Puzzle Interactive Curriculum Tests
+  // =========================================================
+
+  function hasChinese(str) {
+    return typeof str === 'string' && /[\u4e00-\u9fa5]/.test(str);
+  }
+
+  function hasAnyFive(board) {
+    var size = board.size;
+    for (var r = 0; r < size; r++) {
+      for (var c = 0; c < size; c++) {
+        var color = board.get(r, c);
+        if (color !== 0 && board.checkWinAt(r, c, color) !== null) {
+          return { row: r, col: c, color: color };
+        }
+      }
+    }
+    return null;
+  }
+
+  function buildPuzzleBoard(Board, puzzle) {
+    var board = new Board(puzzle.size);
+    for (var i = 0; i < puzzle.stones.length; i++) {
+      var s = puzzle.stones[i];
+      board.place(s.row, s.col, s.color);
+    }
+    return board;
+  }
+
+  function assertValidHighlights(t, hl, label) {
+    t.ok(hl && typeof hl === 'object', label + ' highlights must be an object');
+    t.ok(Array.isArray(hl.dangerLines), label + ' highlights.dangerLines must be an array');
+    t.ok(Array.isArray(hl.jumpArcs), label + ' highlights.jumpArcs must be an array');
+    t.ok(Array.isArray(hl.forkBeams), label + ' highlights.forkBeams must be an array');
+    t.ok(
+      hl.focusSpot === null ||
+        (Array.isArray(hl.focusSpot) &&
+          hl.focusSpot.length === 2 &&
+          typeof hl.focusSpot[0] === 'number' &&
+          typeof hl.focusSpot[1] === 'number'),
+      label + ' highlights.focusSpot must be null or [r, c]'
+    );
+  }
+
+  register('test_puzzles_inventory_and_integrity', function (t) {
+    var Puzzles = root.Wuziqi.Puzzles;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    var P = root.Wuziqi.Patterns;
+
+    t.ok(Puzzles && Array.isArray(Puzzles.CHAPTERS), 'Wuziqi.Puzzles.CHAPTERS should exist');
+    t.ok(Array.isArray(Puzzles.LIST), 'Wuziqi.Puzzles.LIST should exist');
+    t.ok(typeof Puzzles.getById === 'function', 'Wuziqi.Puzzles.getById should exist');
+    t.ok(typeof Puzzles.validateStep === 'function', 'Wuziqi.Puzzles.validateStep should exist');
+
+    var expectedChapters = ['globalVision', 'jumpLayout', 'priority', 'twoBirds', 'doubleThreat'];
+    t.equal(Puzzles.CHAPTERS.length, 5, 'must have exactly 5 chapters');
+    var chapterCounts = {};
+    for (var ch = 0; ch < Puzzles.CHAPTERS.length; ch++) {
+      var chapter = Puzzles.CHAPTERS[ch];
+      t.equal(chapter.key, expectedChapters[ch], 'chapter order key at index ' + ch);
+      t.ok(hasChinese(chapter.title), 'chapter title must be Chinese: ' + chapter.key);
+      t.ok(hasChinese(chapter.intro), 'chapter intro must be Chinese: ' + chapter.key);
+      chapterCounts[chapter.key] = 0;
+    }
+
+    t.equal(Puzzles.LIST.length, 15, 'must have exactly 15 puzzles');
+    t.equal(Puzzles.getById('non-existent'), null, 'getById returns null for unknown id');
+
+    var seenIds = {};
+    var expectedIds = [
+      '1-1', '1-2', '1-3',
+      '2-1', '2-2', '2-3',
+      '3-1', '3-2', '3-3',
+      '4-1', '4-2', '4-3',
+      '5-1', '5-2', '5-3'
+    ];
+    var twoStepIds = { '2-3': true, '4-3': true, '5-1': true };
+
+    for (var i = 0; i < Puzzles.LIST.length; i++) {
+      var pz = Puzzles.LIST[i];
+      t.equal(pz.id, expectedIds[i], 'puzzle id order at index ' + i);
+      t.ok(!seenIds[pz.id], 'duplicate puzzle id: ' + pz.id);
+      seenIds[pz.id] = true;
+      t.deepEqual(Puzzles.getById(pz.id), pz, 'getById returns exact puzzle for ' + pz.id);
+
+      t.ok(chapterCounts[pz.chapterKey] !== undefined, pz.id + ' valid chapterKey');
+      chapterCounts[pz.chapterKey]++;
+      t.equal(pz.size, 13, pz.id + ' must be 13x13');
+      t.ok(hasChinese(pz.title), pz.id + ' Chinese title');
+      t.ok(hasChinese(pz.intro), pz.id + ' Chinese intro');
+      t.ok(Array.isArray(pz.stones) && pz.stones.length >= 3, pz.id + ' has initial stones');
+
+      var coordSeen = {};
+      var board = new Board(pz.size);
+      for (var s = 0; s < pz.stones.length; s++) {
+        var st = pz.stones[s];
+        t.ok(board.inBounds(st.row, st.col), pz.id + ' stone in bounds: (' + st.row + ',' + st.col + ')');
+        t.ok(st.color === C.BLACK || st.color === C.WHITE, pz.id + ' stone color valid');
+        var ck = st.row + ',' + st.col;
+        t.ok(!coordSeen[ck], pz.id + ' duplicate stone coord: ' + ck);
+        coordSeen[ck] = true;
+        var placed = board.place(st.row, st.col, st.color);
+        t.equal(placed.ok, true, pz.id + ' initial stone placed');
+      }
+
+      var existingFive = hasAnyFive(board);
+      t.equal(existingFive, null, pz.id + ' must NOT start with 5-in-a-row');
+
+      // On non-priority puzzles, neither player should start with an accidental immediate FIVE win
+      if (pz.id !== '1-1' && pz.id !== '3-1' && pz.id !== '3-2' && pz.id !== '4-3') {
+        t.equal(P.findImmediateWins(board, C.BLACK).length, 0, pz.id + ' must have no unintended Black immediate FIVE');
+        t.equal(P.findImmediateWins(board, C.WHITE).length, 0, pz.id + ' must have no unintended White immediate FIVE');
+      }
+      if (pz.id === '1-1' || pz.id === '3-2' || pz.id === '4-3') {
+        t.equal(P.findImmediateWins(board, C.BLACK).length, 0, pz.id + ' must have no Black immediate FIVE');
+        t.equal(P.findImmediateWins(board, C.WHITE).length, 1, pz.id + ' must have exactly 1 White RUSH_FOUR win spot');
+      }
+
+      var wantSteps = twoStepIds[pz.id] ? 2 : 1;
+      t.ok(Array.isArray(pz.steps) && pz.steps.length === wantSteps, pz.id + ' step count must be ' + wantSteps);
+
+      for (var k = 0; k < pz.steps.length; k++) {
+        var step = pz.steps[k];
+        t.ok(Array.isArray(step.expectedMoves) && step.expectedMoves.length >= 1, pz.id + ' step ' + k + ' expectedMoves');
+        t.ok(hasChinese(step.hintText), pz.id + ' step ' + k + ' Chinese hintText');
+        t.ok(hasChinese(step.successText), pz.id + ' step ' + k + ' Chinese successText');
+        t.ok(hasChinese(step.wrongText), pz.id + ' step ' + k + ' Chinese wrongText');
+
+        var hr = step.hintRegion;
+        t.ok(hr && typeof hr === 'object', pz.id + ' step ' + k + ' hintRegion exists');
+        t.ok(
+          hr.rMin >= 0 && hr.rMax < 13 && hr.rMin <= hr.rMax &&
+            hr.cMin >= 0 && hr.cMax < 13 && hr.cMin <= hr.cMax,
+          pz.id + ' step ' + k + ' hintRegion in bounds'
+        );
+        t.ok(
+          (hr.rMax - hr.rMin) === 4 && (hr.cMax - hr.cMin) === 4,
+          pz.id + ' step ' + k + ' hintRegion should be 5x5'
+        );
+        var em0 = step.expectedMoves[0];
+        t.ok(
+          em0[0] >= hr.rMin && em0[0] <= hr.rMax && em0[1] >= hr.cMin && em0[1] <= hr.cMax,
+          pz.id + ' step ' + k + ' hintRegion must contain expectedMoves[0]'
+        );
+      }
+    }
+
+    for (var key in chapterCounts) {
+      if (Object.prototype.hasOwnProperty.call(chapterCounts, key)) {
+        t.equal(chapterCounts[key], 3, 'chapter ' + key + ' must have exactly 3 puzzles');
+      }
+    }
+  });
+
+  register('test_puzzles_all_15_solutions_and_distractors', function (t) {
+    var Puzzles = root.Wuziqi.Puzzles;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    var P = root.Wuziqi.Patterns;
+
+    // Deliberate tactical distractors for every puzzle (step index -> array of wrong [r, c] moves)
+    var distractors = {
+      '1-1': [[2, 4], [3, 3]],
+      '1-2': [[6, 9], [6, 6], [3, 2], [8, 2]],
+      '1-3': [[1, 8], [4, 10]],
+      '2-1': [[6, 3], [6, 6]],
+      '2-2': [[6, 5], [7, 6]],
+      '2-3': [[6, 5], [7, 6]],
+      '3-1': [[9, 2]],
+      '3-2': [[5, 6], [5, 3]],
+      '3-3': [[10, 3], [10, 7]],
+      '4-1': [[6, 3]],
+      '4-2': [[6, 5], [7, 7]],
+      '4-3': [[10, 7], [6, 10]],
+      '5-1': [[6, 3], [3, 6]],
+      '5-2': [[6, 7], [3, 6]],
+      '5-3': [[6, 5], [5, 6]]
+    };
+
+    var step2Distractors = {
+      '2-3': [[2, 6]],
+      '4-3': [[5, 11]],
+      '5-1': [[6, 3]]
+    };
+
+    for (var i = 0; i < Puzzles.LIST.length; i++) {
+      var pz = Puzzles.LIST[i];
+      var board = buildPuzzleBoard(Board, pz);
+
+      // Verify occupied cell rejection
+      var occ = pz.stones[0];
+      var occRes = Puzzles.validateStep(pz, 0, board, occ.row, occ.col);
+      t.equal(occRes.correct, false, pz.id + ' rejects occupied cell');
+      t.ok(hasChinese(occRes.message), pz.id + ' occupied cell message is Chinese');
+
+      // Verify out-of-bounds rejection
+      var oobRes = Puzzles.validateStep(pz, 0, board, -1, 13);
+      t.equal(oobRes.correct, false, pz.id + ' rejects out-of-bounds cell');
+
+      // Verify Step 0 distractors fail with non-empty Chinese guidance
+      var dList = distractors[pz.id];
+      t.ok(Array.isArray(dList) && dList.length >= 1, pz.id + ' has distractor list');
+      for (var d = 0; d < dList.length; d++) {
+        var dm = dList[d];
+        t.ok(board.isEmpty(dm[0], dm[1]), pz.id + ' distractor (' + dm[0] + ',' + dm[1] + ') is empty');
+        var dRes = Puzzles.validateStep(pz, 0, board, dm[0], dm[1]);
+        t.equal(dRes.correct, false, pz.id + ' distractor (' + dm[0] + ',' + dm[1] + ') must fail');
+        t.equal(dRes.isFinalStep, false, pz.id + ' distractor isFinalStep false');
+        t.equal(dRes.aiReply, null, pz.id + ' distractor aiReply null');
+        t.ok(hasChinese(dRes.message), pz.id + ' distractor returns Chinese guidance');
+        assertValidHighlights(t, dRes.highlights, pz.id + ' distractor');
+      }
+
+      // Verify every step along the canonical solution (expectedMoves[0])
+      var replay = buildPuzzleBoard(Board, pz);
+      for (var stepIdx = 0; stepIdx < pz.steps.length; stepIdx++) {
+        var step = pz.steps[stepIdx];
+        var hashBefore = [replay.hashLo, replay.hashHi, replay.moveCount];
+
+        // On Step 1 of 2-step puzzles, verify step 2 distractors too
+        if (stepIdx === 1 && step2Distractors[pz.id]) {
+          var s2d = step2Distractors[pz.id];
+          for (var d2 = 0; d2 < s2d.length; d2++) {
+            var m2 = s2d[d2];
+            t.ok(replay.isEmpty(m2[0], m2[1]), pz.id + ' step 2 distractor is empty');
+            var r2 = Puzzles.validateStep(pz, stepIdx, replay, m2[0], m2[1]);
+            t.equal(r2.correct, false, pz.id + ' step 2 distractor (' + m2[0] + ',' + m2[1] + ') must fail');
+            t.ok(hasChinese(r2.message), pz.id + ' step 2 distractor has Chinese message');
+          }
+        }
+
+        // Verify ALL declared equivalent expectedMoves pass validator on the same boardBefore
+        for (var e = 0; e < step.expectedMoves.length; e++) {
+          var em = step.expectedMoves[e];
+          t.ok(replay.isEmpty(em[0], em[1]), pz.id + ' step ' + stepIdx + ' expected move (' + em[0] + ',' + em[1] + ') empty');
+          var vRes = Puzzles.validateStep(pz, stepIdx, replay, em[0], em[1]);
+          t.equal(vRes.correct, true, pz.id + ' step ' + stepIdx + ' expected move (' + em[0] + ',' + em[1] + ') must pass');
+          t.equal(
+            vRes.isFinalStep,
+            stepIdx === pz.steps.length - 1,
+            pz.id + ' step ' + stepIdx + ' isFinalStep'
+          );
+          t.ok(hasChinese(vRes.message), pz.id + ' step ' + stepIdx + ' success message is Chinese');
+          assertValidHighlights(t, vRes.highlights, pz.id + ' step ' + stepIdx + ' success');
+          t.deepEqual([replay.hashLo, replay.hashHi, replay.moveCount], hashBefore, pz.id + ' validateStep must not mutate boardBefore');
+        }
+
+        // Advance along canonical expectedMoves[0]
+        var sol = step.expectedMoves[0];
+        var solRes = Puzzles.validateStep(pz, stepIdx, replay, sol[0], sol[1]);
+        var blackPlaced = replay.place(sol[0], sol[1], C.BLACK);
+        t.equal(blackPlaced.ok, true, pz.id + ' step ' + stepIdx + ' Black move placed');
+
+        if (!solRes.isFinalStep) {
+          t.ok(
+            Array.isArray(solRes.aiReply) && solRes.aiReply.length === 2,
+            pz.id + ' step ' + stepIdx + ' non-final step must return aiReply [r, c]'
+          );
+          t.ok(
+            replay.isEmpty(solRes.aiReply[0], solRes.aiReply[1]),
+            pz.id + ' step ' + stepIdx + ' aiReply must be legal and non-overlapping'
+          );
+          t.ok(
+            !(solRes.aiReply[0] === sol[0] && solRes.aiReply[1] === sol[1]),
+            pz.id + ' step ' + stepIdx + ' aiReply must not overlap Black move'
+          );
+          var whitePlaced = replay.place(solRes.aiReply[0], solRes.aiReply[1], C.WHITE);
+          t.equal(whitePlaced.ok, true, pz.id + ' step ' + stepIdx + ' aiReply placed');
+          t.equal(whitePlaced.win, false, pz.id + ' step ' + stepIdx + ' aiReply must not win for White');
+        } else {
+          t.equal(solRes.aiReply, null, pz.id + ' final step aiReply must be null');
+        }
+      }
+    }
+
+    // Explicit multi-solution checks
+    var p13 = Puzzles.getById('1-3');
+    t.equal(p13.steps[0].expectedMoves.length, 2, '1-3 has both open ends of diagonal LIVE_THREE');
+    var p31 = Puzzles.getById('3-1');
+    t.equal(p31.steps[0].expectedMoves.length, 2, '3-1 accepts both winning FIVE ends');
+    var p33 = Puzzles.getById('3-3');
+    t.equal(p33.steps[0].expectedMoves.length, 2, '3-3 accepts both LIVE_FOUR ends');
+    var p51 = Puzzles.getById('5-1');
+    t.equal(p51.steps[1].expectedMoves.length, 2, '5-1 step 2 accepts both LIVE_FOUR ends of unblocked line');
+
+    // Explicit Wuziqi.Patterns verification for key tactical puzzles
+    // 1-2: internal gap of White JUMP_THREE
+    var b12 = buildPuzzleBoard(Board, Puzzles.getById('1-2'));
+    t.equal(P.analyzePoint(b12, 5, 2, C.WHITE).hasLiveFour, true, '1-2 (5,2) stops White LIVE_FOUR inside JUMP_THREE');
+    t.ok(Puzzles.validateStep(Puzzles.getById('1-2'), 0, b12, 5, 2).highlights.dangerLines.length >= 1, '1-2 returns dangerLines');
+
+    // 2-1: JUMP_THREE strictly outscores adjacent SLEEP_THREE and adjacent LIVE_THREE
+    var b21 = buildPuzzleBoard(Board, Puzzles.getById('2-1'));
+    var a21Jump = P.analyzePoint(b21, 6, 7, C.BLACK);
+    var a21Left = P.analyzePoint(b21, 6, 3, C.BLACK);
+    var a21Mid = P.analyzePoint(b21, 6, 6, C.BLACK);
+    t.equal(a21Jump.hasJumpThree, true, '2-1 (6,7) creates JUMP_THREE');
+    t.equal(a21Left.counts.SLEEP_THREE, 1, '2-1 (6,3) only creates SLEEP_THREE');
+    t.ok(a21Jump.score > a21Mid.score && a21Jump.score > a21Left.score, '2-1 jump move strictly outscores adjacent moves');
+    t.ok(Puzzles.validateStep(Puzzles.getById('2-1'), 0, b21, 6, 7).highlights.jumpArcs.length >= 1, '2-1 returns jumpArcs');
+
+    // 2-2: DOUBLE_THREE with JUMP_THREE
+    var b22 = buildPuzzleBoard(Board, Puzzles.getById('2-2'));
+    var a22 = P.analyzePoint(b22, 6, 6, C.BLACK);
+    t.equal(a22.isDoubleThree, true, '2-2 (6,6) creates DOUBLE_THREE');
+    t.equal(a22.hasJumpThree, true, '2-2 (6,6) includes JUMP_THREE');
+    t.ok(Puzzles.validateStep(Puzzles.getById('2-2'), 0, b22, 6, 6).highlights.forkBeams.length >= 2, '2-2 returns forkBeams');
+
+    // 2-3: Step 1 creates JUMP_FOUR (RUSH_FOUR with isJump:true), forcing [6,5]; Step 2 creates LIVE_FOUR
+    var p23 = Puzzles.getById('2-3');
+    var b23 = buildPuzzleBoard(Board, p23);
+    var a23s1 = P.analyzePoint(b23, 6, 6, C.BLACK);
+    t.equal(a23s1.directions[0].type, C.PATTERNS.RUSH_FOUR, '2-3 step 1 horizontal is RUSH_FOUR');
+    t.equal(a23s1.directions[0].isJump, true, '2-3 step 1 horizontal is JUMP_FOUR (isJump: true)');
+    var r23s1 = Puzzles.validateStep(p23, 0, b23, 6, 6);
+    t.ok(r23s1.highlights.jumpArcs.length >= 1, '2-3 step 1 returns jumpArcs');
+    b23.place(6, 6, C.BLACK);
+    t.equal(P.findImmediateWins(b23, C.BLACK).length, 1, '2-3 after step 1 Black has unique FIVE threat');
+    t.deepEqual(P.findImmediateWins(b23, C.BLACK)[0], { row: 6, col: 5 }, '2-3 aiReply [6,5] is exact forced block');
+    b23.place(6, 5, C.WHITE);
+    t.equal(P.analyzePoint(b23, 3, 6, C.BLACK).hasLiveFour, true, '2-3 step 2 (3,6) makes LIVE_FOUR');
+    t.equal(P.analyzePoint(b23, 7, 6, C.BLACK).hasLiveFour, true, '2-3 step 2 (7,6) makes LIVE_FOUR');
+
+    // 4-1 & 4-2 & 4-3: attack+defense combos
+    var b41 = buildPuzzleBoard(Board, Puzzles.getById('4-1'));
+    t.equal(P.analyzePointCombined(b41, 6, 7, C.BLACK).isComboAttackDefend, true, '4-1 (6,7) is attack+defense combo');
+    t.equal(P.analyzePointCombined(b41, 6, 3, C.BLACK).isComboAttackDefend, false, '4-1 (6,3) is defense only');
+    var b42 = buildPuzzleBoard(Board, Puzzles.getById('4-2'));
+    var c42 = P.analyzePointCombined(b42, 7, 5, C.BLACK);
+    t.equal(c42.isComboAttackDefend, true, '4-2 (7,5) is attack+defense combo');
+    t.equal(c42.attack.hasJumpThree, true, '4-2 (7,5) creates JUMP_THREE');
+    var p43 = Puzzles.getById('4-3');
+    var b43 = buildPuzzleBoard(Board, p43);
+    var c43 = P.analyzePointCombined(b43, 9, 7, C.BLACK);
+    t.equal(c43.defense.hasFive, true, '4-3 (9,7) blocks White RUSH_FOUR');
+    t.equal(c43.attack.hasRushFour, true, '4-3 (9,7) counter-punches with RUSH_FOUR');
+    b43.place(9, 7, C.BLACK);
+    t.deepEqual(P.findImmediateWins(b43, C.BLACK)[0], { row: 10, col: 7 }, '4-3 aiReply [10,7] is exact forced block');
+    b43.place(10, 7, C.WHITE);
+    t.equal(P.analyzePoint(b43, 6, 10, C.BLACK).hasLiveFour, true, '4-3 step 2 (6,10) makes LIVE_FOUR');
+    t.equal(P.analyzePoint(b43, 10, 6, C.BLACK).hasLiveFour, true, '4-3 step 2 (10,6) makes LIVE_FOUR');
+
+    // 5-1: Step 1 DOUBLE_THREE -> forced block -> Step 2 LIVE_FOUR
+    var p51 = Puzzles.getById('5-1');
+    var b51 = buildPuzzleBoard(Board, p51);
+    t.equal(P.analyzePoint(b51, 6, 6, C.BLACK).isDoubleThree, true, '5-1 step 1 creates DOUBLE_THREE');
+    b51.place(6, 6, C.BLACK);
+    b51.place(6, 7, C.WHITE);
+    t.equal(P.analyzePoint(b51, 6, 3, C.BLACK).hasLiveFour, false, '5-1 blocked line cannot make LIVE_FOUR');
+    t.equal(P.analyzePoint(b51, 3, 6, C.BLACK).hasLiveFour, true, '5-1 step 2 (3,6) makes LIVE_FOUR');
+    t.equal(P.analyzePoint(b51, 7, 6, C.BLACK).hasLiveFour, true, '5-1 step 2 (7,6) makes LIVE_FOUR');
+
+    // 5-2: FOUR_THREE
+    var b52 = buildPuzzleBoard(Board, Puzzles.getById('5-2'));
+    t.equal(P.analyzePoint(b52, 6, 6, C.BLACK).isFourThree, true, '5-2 (6,6) creates FOUR_THREE');
+
+    // 5-3: jumping FOUR_THREE (JUMP_FOUR + JUMP_THREE)
+    var b53 = buildPuzzleBoard(Board, Puzzles.getById('5-3'));
+    var a53 = P.analyzePoint(b53, 6, 6, C.BLACK);
+    t.equal(a53.isFourThree, true, '5-3 (6,6) creates FOUR_THREE');
+    t.equal(a53.directions[0].type, C.PATTERNS.RUSH_FOUR, '5-3 horizontal is RUSH_FOUR');
+    t.equal(a53.directions[0].isJump, true, '5-3 horizontal is JUMP_FOUR (isJump: true)');
+    t.equal(a53.directions[1].type, C.PATTERNS.JUMP_THREE, '5-3 vertical is JUMP_THREE');
+    t.equal(a53.directions[1].isJump, true, '5-3 vertical is jump pattern (isJump: true)');
+    var r53 = Puzzles.validateStep(Puzzles.getById('5-3'), 0, b53, 6, 6);
+    t.ok(r53.highlights.jumpArcs.length >= 2, '5-3 highlights both jump arcs');
+    t.ok(r53.highlights.forkBeams.length >= 2, '5-3 highlights both fork beams');
+  });
 })(globalThis);
