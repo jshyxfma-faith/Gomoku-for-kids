@@ -5,6 +5,8 @@
     'js/engine/constants.js',
     'js/engine/board.js',
     'js/engine/patterns.js',
+    'js/engine/vcf.js',
+    'js/engine/ai.js',
     'tests/engine-tests.js'
   ];
 

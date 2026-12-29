@@ -755,4 +755,359 @@
       'blocking opp forced-win four must strictly outrank non-forced-win DOUBLE_THREE'
     );
   });
+
+  // =========================================================
+  // Task 3: VCF Continuous-Four Solver & 4-Tier Strong AI
+  // =========================================================
+
+  function build3PlyJumpVCFBoard(Board, C) {
+    // Unique 3-ply VCF starting with jump RUSH_FOUR at (7,5):
+    // Move 1: BLACK (7,5) creates horizontal jump RUSH_FOUR XX_XX [(7,4),(7,5),_,(7,7),(7,8)]
+    //         AND vertical LIVE_THREE [(5,5),(6,5),(7,5)], forcing WHITE (7,6).
+    // Move 2: BLACK (4,5) or (8,5) creates vertical LIVE_FOUR -> unstoppable win in 3 plies!
+    var b = new Board(15);
+    b.place(7, 4, C.BLACK);
+    b.place(7, 7, C.BLACK);
+    b.place(7, 8, C.BLACK);
+    b.place(5, 5, C.BLACK);
+    b.place(6, 5, C.BLACK);
+    return b;
+  }
+
+  function build5PlyJumpVCFBoard(Board, C) {
+    // Move 1: BLACK (7,5) jump RUSH_FOUR XX_XX -> WHITE (7,6)
+    // Move 2: BLACK (6,5) vertical RUSH_FOUR -> WHITE (8,5)
+    // Move 3: BLACK (6,6) DOUBLE_FOUR (row 6 + anti-diag through (7,5))
+    var b = new Board(15);
+    b.place(7, 4, C.BLACK);
+    b.place(7, 7, C.BLACK);
+    b.place(7, 8, C.BLACK);
+    b.place(4, 5, C.BLACK);
+    b.place(5, 5, C.BLACK);
+    b.place(3, 5, C.WHITE);
+    b.place(6, 3, C.BLACK);
+    b.place(6, 4, C.BLACK);
+    b.place(6, 2, C.WHITE);
+    b.place(4, 8, C.BLACK);
+    b.place(5, 7, C.BLACK);
+    b.place(3, 9, C.WHITE);
+    return b;
+  }
+
+  register('test_vcf_3ply_and_5ply_forced_wins', function (t) {
+    var VCF = root.Wuziqi.VCF;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(VCF && typeof VCF.findVCF === 'function', 'Wuziqi.VCF.findVCF should exist');
+    t.ok(typeof VCF.findFourAttackMoves === 'function', 'Wuziqi.VCF.findFourAttackMoves should exist');
+
+    // Verify findFourAttackMoves computes exact blockMove for jump rush-fours
+    var bAttack = new Board(15);
+    bAttack.place(7, 4, C.BLACK);
+    bAttack.place(7, 7, C.BLACK);
+    bAttack.place(7, 8, C.BLACK);
+    var attacks = VCF.findFourAttackMoves(bAttack, C.BLACK);
+    var jumpAtk = null;
+    for (var i = 0; i < attacks.length; i++) {
+      if (attacks[i].row === 7 && attacks[i].col === 5) {
+        jumpAtk = attacks[i];
+        break;
+      }
+    }
+    t.ok(jumpAtk !== null, 'findFourAttackMoves finds jump rush-four at (7,5)');
+    t.equal(jumpAtk.isLiveFour, false, 'jump rush-four is not live four');
+    t.equal(jumpAtk.isDoubleFour, false, 'jump rush-four is not double four');
+    t.deepEqual(jumpAtk.blockMove, { row: 7, col: 6 }, 'exact jump-four blockMove is (7,6)');
+
+    // 3-ply forced VCF win
+    var b3 = build3PlyJumpVCFBoard(Board, C);
+    var hashBefore3 = [b3.hashLo, b3.hashHi, b3.moveCount];
+    var t3Start = Date.now();
+    var res3 = VCF.findVCF(b3, C.BLACK, 12, 200);
+    var t3Elapsed = Date.now() - t3Start;
+    t.equal(res3.win, true, '3-ply VCF returns win: true');
+    t.deepEqual(res3.move, { row: 7, col: 5 }, '3-ply VCF picks (7,5)');
+    t.equal(res3.line.length, 3, '3-ply VCF line has 3 plies');
+    t.deepEqual(res3.line[0], { row: 7, col: 5, color: C.BLACK });
+    t.deepEqual(res3.line[1], { row: 7, col: 6, color: C.WHITE });
+    t.ok(
+      res3.line[2].color === C.BLACK && res3.line[2].col === 5 && (res3.line[2].row === 4 || res3.line[2].row === 8),
+      '3-ply VCF finishes with vertical LIVE_FOUR at (4,5) or (8,5), got ' + JSON.stringify(res3.line[2])
+    );
+    t.ok(res3.nodes > 0, '3-ply VCF records nodes');
+    t.ok(t3Elapsed < 200, '3-ply VCF finishes in < 200ms (got ' + t3Elapsed + 'ms)');
+    t.deepEqual([b3.hashLo, b3.hashHi, b3.moveCount], hashBefore3, '3-ply VCF leaves board clean');
+
+    // 5-ply forced VCF win
+    var b5 = build5PlyJumpVCFBoard(Board, C);
+    var hashBefore5 = [b5.hashLo, b5.hashHi, b5.moveCount];
+    var resTooShallow = VCF.findVCF(b5, C.BLACK, 3, 200);
+    t.equal(resTooShallow.win, false, '5-ply VCF must not claim win at maxDepth 3');
+
+    var t5Start = Date.now();
+    var res5 = VCF.findVCF(b5, C.BLACK, 12, 200);
+    var t5Elapsed = Date.now() - t5Start;
+    t.equal(res5.win, true, '5-ply VCF returns win: true');
+    t.deepEqual(res5.move, { row: 7, col: 5 }, '5-ply VCF picks (7,5)');
+    t.equal(res5.line.length, 5, '5-ply VCF line has 5 plies');
+    t.deepEqual(res5.line[0], { row: 7, col: 5, color: C.BLACK });
+    t.deepEqual(res5.line[1], { row: 7, col: 6, color: C.WHITE });
+    // Replay line to mathematically verify every rush-four forces the exact block and ends in >= 2 FIVE threats
+    var P = root.Wuziqi.Patterns;
+    var replay = b5.clone();
+    for (var s = 0; s < res5.line.length; s++) {
+      var step = res5.line[s];
+      var placed = replay.place(step.row, step.col, step.color);
+      t.equal(placed.ok, true, '5-ply replay move ' + s + ' is legal');
+      t.equal(placed.win, false, '5-ply replay move ' + s + ' does not prematurely win');
+      if (s === 0 || s === 2) {
+        var forced = P.findImmediateWins(replay, C.BLACK);
+        t.equal(forced.length, 1, 'ply ' + s + ' must create exactly 1 immediate FIVE threat');
+        t.deepEqual(
+          { row: res5.line[s + 1].row, col: res5.line[s + 1].col },
+          forced[0],
+          'ply ' + (s + 1) + ' must be the exact unique forced block'
+        );
+      } else if (s === 4) {
+        var finishThreats = P.findImmediateWins(replay, C.BLACK);
+        t.ok(finishThreats.length >= 2, 'final ply must create >= 2 simultaneous FIVE threats, got ' + finishThreats.length);
+      }
+    }
+    t.ok(t5Elapsed < 200, '5-ply VCF finishes in < 200ms (got ' + t5Elapsed + 'ms)');
+    t.deepEqual([b5.hashLo, b5.hashHi, b5.moveCount], hashBefore5, '5-ply VCF leaves board clean');
+  });
+
+  register('test_vcf_opponent_counter_five_trap', function (t) {
+    var VCF = root.Wuziqi.VCF;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(VCF && typeof VCF.findVCF === 'function', 'Wuziqi.VCF.findVCF should exist');
+
+    // Case 1: Defender already has a single FIVE threat elsewhere (12, 8)
+    var bSingle = build3PlyJumpVCFBoard(Board, C);
+    bSingle.place(12, 3, C.BLACK);
+    bSingle.place(12, 4, C.WHITE);
+    bSingle.place(12, 5, C.WHITE);
+    bSingle.place(12, 6, C.WHITE);
+    bSingle.place(12, 7, C.WHITE);
+    var resSingle = VCF.findVCF(bSingle, C.BLACK, 12, 300);
+    t.equal(resSingle.win, false, 'cannot launch non-blocking rush-four when defender has 1 immediate FIVE threat');
+
+    // Case 2: Defender has an open four (2 immediate FIVE threats)
+    var bDouble = build3PlyJumpVCFBoard(Board, C);
+    bDouble.place(12, 4, C.WHITE);
+    bDouble.place(12, 5, C.WHITE);
+    bDouble.place(12, 6, C.WHITE);
+    bDouble.place(12, 7, C.WHITE);
+    var resDouble = VCF.findVCF(bDouble, C.BLACK, 12, 300);
+    t.equal(resDouble.win, false, 'cannot win via VCF when defender has 2 immediate FIVE threats');
+
+    // Case 3: Defender forced block (7, 6) accidentally completes defender FIVE vertically
+    var bTrapBlock = build3PlyJumpVCFBoard(Board, C);
+    bTrapBlock.place(8, 6, C.WHITE);
+    bTrapBlock.place(9, 6, C.WHITE);
+    bTrapBlock.place(10, 6, C.WHITE);
+    bTrapBlock.place(11, 6, C.WHITE);
+    var resTrap = VCF.findVCF(bTrapBlock, C.BLACK, 12, 300);
+    t.equal(resTrap.win, false, 'forced block giving defender FIVE disqualifies the rush-four');
+
+    // Case 4: Positive edge case — defender has 1 FIVE threat at (7,5), AND playing (7,5) launches winning 3-ply VCF
+    var bCounter = build3PlyJumpVCFBoard(Board, C);
+    bCounter.place(6, 4, C.WHITE);
+    bCounter.place(5, 3, C.WHITE);
+    bCounter.place(4, 2, C.WHITE);
+    bCounter.place(3, 1, C.WHITE);
+    bCounter.place(2, 0, C.BLACK);
+    // WHITE threatens FIVE only at (7,5); BLACK playing (7,5) BOTH blocks WHITE and starts the 3-ply VCF
+    var resCounter = VCF.findVCF(bCounter, C.BLACK, 12, 300);
+    t.equal(resCounter.win, true, 'blocking defender single FIVE with a rush-four continues into winning VCF');
+    t.deepEqual(resCounter.move, { row: 7, col: 5 }, 'counter-VCF must play the unique forced block (7,5)');
+    t.equal(resCounter.line.length, 3, 'counter-VCF finishes in 3 plies');
+  });
+
+  register('test_ai_tactical_sanity_lv4', function (t) {
+    var AI = root.Wuziqi.AI;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(AI && typeof AI.chooseMove === 'function', 'Wuziqi.AI.chooseMove should exist');
+
+    // 1. Always takes 1-move FIVE even if opponent threatens FIVE elsewhere
+    var bWin = new Board(15);
+    bWin.place(7, 4, C.BLACK);
+    bWin.place(7, 5, C.BLACK);
+    bWin.place(7, 6, C.BLACK);
+    bWin.place(7, 7, C.BLACK);
+    bWin.place(11, 4, C.WHITE);
+    bWin.place(11, 5, C.WHITE);
+    bWin.place(11, 6, C.WHITE);
+    bWin.place(11, 7, C.WHITE);
+    var mWin = AI.chooseMove(bWin, C.BLACK, 4, { deterministic: true, timeLimitMs: 400 });
+    t.ok((mWin.row === 7 && mWin.col === 3) || (mWin.row === 7 && mWin.col === 8), 'Lv.4 takes 1-move FIVE');
+
+    // 2. Always blocks opponent 1-move FIVE
+    var bBlock5 = new Board(15);
+    bBlock5.place(5, 5, C.BLACK);
+    bBlock5.place(5, 6, C.BLACK);
+    bBlock5.place(10, 4, C.WHITE);
+    bBlock5.place(10, 5, C.WHITE);
+    bBlock5.place(10, 6, C.WHITE);
+    bBlock5.place(10, 7, C.WHITE);
+    bBlock5.place(10, 8, C.BLACK);
+    var mBlock5 = AI.chooseMove(bBlock5, C.BLACK, 4, { deterministic: true, timeLimitMs: 400 });
+    t.deepEqual({ row: mBlock5.row, col: mBlock5.col }, { row: 10, col: 3 }, 'Lv.4 blocks opponent 1-move FIVE');
+
+    // 3. Always blocks opponent LIVE_THREE when no faster win exists
+    var bBlockL3 = new Board(15);
+    bBlockL3.place(7, 5, C.WHITE);
+    bBlockL3.place(7, 6, C.WHITE);
+    bBlockL3.place(7, 7, C.WHITE);
+    bBlockL3.place(5, 5, C.BLACK);
+    bBlockL3.place(10, 10, C.BLACK);
+    var mBlockL3 = AI.chooseMove(bBlockL3, C.BLACK, 4, { deterministic: true, timeLimitMs: 500 });
+    t.ok(
+      mBlockL3.row === 7 && (mBlockL3.col === 4 || mBlockL3.col === 8),
+      'Lv.4 blocks opponent LIVE_THREE at (7,4) or (7,8), got (' + mBlockL3.row + ',' + mBlockL3.col + ')'
+    );
+
+    // 4. Always blocks opponent JUMP_THREE (_O_OO_) when no faster win exists
+    var bBlockJ3 = new Board(15);
+    bBlockJ3.place(7, 5, C.WHITE);
+    bBlockJ3.place(7, 7, C.WHITE);
+    bBlockJ3.place(7, 8, C.WHITE);
+    bBlockJ3.place(5, 5, C.BLACK);
+    bBlockJ3.place(10, 10, C.BLACK);
+    var mBlockJ3 = AI.chooseMove(bBlockJ3, C.BLACK, 4, { deterministic: true, timeLimitMs: 500 });
+    t.ok(
+      mBlockJ3.row === 7 && (mBlockJ3.col === 4 || mBlockJ3.col === 6 || mBlockJ3.col === 9),
+      'Lv.4 blocks opponent JUMP_THREE, got (' + mBlockJ3.row + ',' + mBlockJ3.col + ')'
+    );
+
+    // 5. Takes FOUR_THREE over blocking opponent LIVE_THREE
+    var b43 = new Board(15);
+    // BLACK FOUR_THREE at (7, 7): horizontal jump RUSH_FOUR + vertical LIVE_THREE
+    b43.place(7, 5, C.BLACK);
+    b43.place(7, 8, C.BLACK);
+    b43.place(7, 9, C.BLACK);
+    b43.place(5, 7, C.BLACK);
+    b43.place(6, 7, C.BLACK);
+    // WHITE LIVE_THREE at row 12
+    b43.place(12, 5, C.WHITE);
+    b43.place(12, 6, C.WHITE);
+    b43.place(12, 7, C.WHITE);
+    var m43 = AI.chooseMove(b43, C.BLACK, 4, { deterministic: true, timeLimitMs: 500 });
+    t.deepEqual({ row: m43.row, col: m43.col }, { row: 7, col: 7 }, 'Lv.4 takes FOUR_THREE over blocking opponent LIVE_THREE');
+
+    // 6. Opening move 0 plays center
+    var bEmpty = new Board(13);
+    var mOpen = AI.chooseMove(bEmpty, C.BLACK, 4, { deterministic: true });
+    t.deepEqual({ row: mOpen.row, col: mOpen.col }, { row: 6, col: 6 }, 'move 0 plays exact center on 13x13');
+  });
+
+  register('test_ai_strength_gradient_and_budget', function (t) {
+    var AI = root.Wuziqi.AI;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(AI && typeof AI.chooseMove === 'function', 'Wuziqi.AI.chooseMove should exist');
+
+    function playMatch(blackLevel, whiteLevel, blackLimit, whiteLimit, size) {
+      var board = new Board(size);
+      var turn = C.BLACK;
+      var maxMoves = size * size;
+      var lv4MaxElapsed = 0;
+
+      for (var ply = 0; ply < maxMoves; ply++) {
+        var lvl = turn === C.BLACK ? blackLevel : whiteLevel;
+        var limit = turn === C.BLACK ? blackLimit : whiteLimit;
+        var t0 = Date.now();
+        var res = AI.chooseMove(board, turn, lvl, {
+          timeLimitMs: limit,
+          deterministic: true
+        });
+        var wallMs = Date.now() - t0;
+
+        t.ok(board.isEmpty(res.row, res.col), 'AI returned legal empty cell (' + res.row + ',' + res.col + ')');
+        if (lvl === 4) {
+          if (wallMs > lv4MaxElapsed) lv4MaxElapsed = wallMs;
+          t.ok(
+            wallMs <= limit + 250,
+            'Lv.4 move exceeded budget: ' + wallMs + 'ms > ' + (limit + 250) + 'ms (ply ' + ply + ', reason=' + res.reason + ')'
+          );
+        }
+
+        var placed = board.place(res.row, res.col, turn);
+        t.equal(placed.ok, true, 'placed ok');
+        if (placed.win) {
+          return { winner: turn, moves: ply + 1, lv4MaxElapsed: lv4MaxElapsed };
+        }
+        if (placed.draw) {
+          return { winner: C.EMPTY, moves: ply + 1, lv4MaxElapsed: lv4MaxElapsed };
+        }
+        turn = C.opponent(turn);
+      }
+      return { winner: C.EMPTY, moves: maxMoves, lv4MaxElapsed: lv4MaxElapsed };
+    }
+
+    var matchups = [
+      { label: 'Lv4(B) vs Lv1(W)', b: 4, w: 1, bLim: 350, wLim: 80, expect: C.BLACK },
+      { label: 'Lv1(B) vs Lv4(W)', b: 1, w: 4, bLim: 80, wLim: 350, expect: C.WHITE },
+      { label: 'Lv4(B) vs Lv2(W)', b: 4, w: 2, bLim: 350, wLim: 120, expect: C.BLACK },
+      { label: 'Lv2(B) vs Lv4(W)', b: 2, w: 4, bLim: 120, wLim: 350, expect: C.WHITE }
+    ];
+
+    for (var i = 0; i < matchups.length; i++) {
+      var m = matchups[i];
+      var out = playMatch(m.b, m.w, m.bLim, m.wLim, 13);
+      t.equal(
+        out.winner,
+        m.expect,
+        m.label + ' expected winner ' + m.expect + ', got ' + out.winner + ' in ' + out.moves + ' moves'
+      );
+    }
+  });
+
+  register('test_ai_stepwise_matches_sync', function (t) {
+    var AI = root.Wuziqi.AI;
+    var P = root.Wuziqi.Patterns;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(AI && typeof AI.chooseMoveStepwise === 'function', 'Wuziqi.AI.chooseMoveStepwise should exist');
+    t.ok(typeof AI.generateCandidates === 'function', 'Wuziqi.AI.generateCandidates should exist');
+    t.ok(typeof AI.evaluatePosition === 'function', 'Wuziqi.AI.evaluatePosition should exist');
+
+    var b = new Board(15);
+    b.place(7, 7, C.BLACK);
+    b.place(7, 8, C.WHITE);
+    b.place(8, 6, C.BLACK);
+    b.place(6, 6, C.WHITE);
+    b.place(5, 7, C.BLACK);
+    b.place(8, 8, C.WHITE);
+    b.place(9, 5, C.BLACK);
+
+    // evaluatePosition delegates cleanly to Patterns.evaluateBoard
+    t.equal(AI.evaluatePosition(b, C.BLACK), P.evaluateBoard(b, C.BLACK), 'evaluatePosition matches Patterns.evaluateBoard');
+
+    // generateCandidates respects maxCount
+    var cands = AI.generateCandidates(b, C.WHITE, 2, 10);
+    t.ok(cands.length > 0 && cands.length <= 10, 'generateCandidates honors maxCount');
+    t.ok(typeof cands[0].heuristic === 'number', 'candidate includes heuristic score');
+
+    var opts = { maxDepth: 3, timeLimitMs: 5000, deterministic: true };
+    var syncRes = AI.chooseMove(b, C.WHITE, 4, opts);
+
+    var iter = AI.chooseMoveStepwise(b, C.WHITE, 4, opts);
+    var steps = 0;
+    var step = null;
+    do {
+      step = iter.next();
+      steps++;
+      t.ok(step && step.value && b.isEmpty(step.value.row, step.value.col), 'each stepwise yield is a legal empty cell');
+    } while (!step.done && steps < 20);
+
+    t.equal(step.done, true, 'chooseMoveStepwise finishes cleanly');
+    t.ok(steps >= 2, 'chooseMoveStepwise yields incrementally across depths (steps=' + steps + ')');
+    t.equal(step.value.row, syncRes.row, 'stepwise row matches sync');
+    t.equal(step.value.col, syncRes.col, 'stepwise col matches sync');
+    t.equal(step.value.score, syncRes.score, 'stepwise score matches sync');
+    t.equal(step.value.depth, syncRes.depth, 'stepwise depth matches sync');
+  });
 })(globalThis);
