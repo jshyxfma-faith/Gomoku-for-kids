@@ -62,6 +62,7 @@
     familyNames: { black: '小棋手', white: '爸爸妈妈' },
     familyToolsOpen: false,
     familyHeatmapOn: false,
+    pcOverlaySeq: 0,
 
     busy: false,
     thinkingColor: null,
@@ -177,6 +178,7 @@
 
   function invalidateSession() {
     state.sessionGeneration += 1;
+    state.pcOverlaySeq += 1;
     clearTimers();
     if (EngineClient && typeof EngineClient.cancelPending === 'function') {
       EngineClient.cancelPending();
@@ -820,10 +822,11 @@
   }
 
   function handleVsAIMove(r, c, color) {
+    if (!state.board || !state.board.isEmpty(r, c)) return;
+    invalidateSession();
     var res = state.board.place(r, c, color);
     if (!res.ok) return;
 
-    boardView.clearOverlays();
     boardView.setBoard(state.board);
     boardView.setCurrentColor(getCurrentTurnColor());
     boardView.animateStone(r, c);
@@ -843,12 +846,10 @@
   }
 
   function handleTrainingMove(r, c, color) {
-    clearTimers();
-    boardView.clearOverlays();
-    hidePraiseToast();
-    hideCoachCard();
-
+    if (!state.board || !state.board.isEmpty(r, c)) return;
     var preBoardSerialized = state.board.serialize();
+    invalidateSession();
+
     var res = state.board.place(r, c, color);
     if (!res.ok) return;
 
@@ -1046,6 +1047,7 @@
   }
 
   function finishGame(winnerColor, winLine, isDraw) {
+    invalidateSession();
     state.gameOver = true;
     state.winner = isDraw ? null : winnerColor;
     state.winLine = winLine || null;
@@ -1053,8 +1055,6 @@
     state.busy = false;
     state.thinkingColor = null;
     state.pendingCoach = null;
-    hideCoachCard();
-    hideConfirmBar();
 
     boardView.setInteractive(false);
     boardView.setOverlays(winLine ? { winLine: winLine } : {});
@@ -1188,9 +1188,22 @@
       clearTimeout(telescopeTimer);
       telescopeTimer = null;
     }
+    state.sessionGeneration += 1;
+    if (EngineClient && typeof EngineClient.cancelPending === 'function') {
+      EngineClient.cancelPending();
+    }
     var gen = state.sessionGeneration;
     EngineClient.scanGlobal(state.board.serialize(), state.playerColor).then(function (scanRes) {
-      if (gen !== state.sessionGeneration || !scanRes) return;
+      if (
+        gen !== state.sessionGeneration ||
+        !scanRes ||
+        state.view !== 'training-play' ||
+        state.busy ||
+        state.pendingCoach ||
+        state.gameOver
+      ) {
+        return;
+      }
       boardView.setOverlays({ telescope: scanRes });
       AudioFX.playHint();
       if (scanRes.dangerPoints.length > 0) {
@@ -1208,13 +1221,32 @@
   }
 
   function refreshFamilyHeatmap() {
-    if (state.view !== 'parent-child' || !state.familyHeatmapOn || !state.board || state.gameOver) {
+    if (
+      state.view !== 'parent-child' ||
+      !state.familyHeatmapOn ||
+      !state.board ||
+      state.gameOver ||
+      state.pendingPcCoach ||
+      (dom.coachCard && !dom.coachCard.hidden)
+    ) {
       return;
     }
     var gen = state.sessionGeneration;
+    var seq = ++state.pcOverlaySeq;
     var color = getCurrentTurnColor();
     EngineClient.scanGlobal(state.board.serialize(), color).then(function (scanRes) {
-      if (gen !== state.sessionGeneration || !scanRes || !state.familyHeatmapOn || state.pendingPcCoach) return;
+      if (
+        gen !== state.sessionGeneration ||
+        seq !== state.pcOverlaySeq ||
+        !scanRes ||
+        state.view !== 'parent-child' ||
+        !state.familyHeatmapOn ||
+        state.pendingPcCoach ||
+        state.gameOver ||
+        (dom.coachCard && !dom.coachCard.hidden)
+      ) {
+        return;
+      }
       boardView.setOverlays({ telescope: scanRes });
     }).catch(function () {});
   }
@@ -1225,12 +1257,26 @@
     var lastIdx = state.board.history.length - 1;
     var last = state.board.history[lastIdx];
     var preBoard = Board.fromMoves(state.board.size, state.board.history.slice(0, lastIdx));
+
+    state.sessionGeneration += 1;
+    state.pcOverlaySeq += 1;
+    if (EngineClient && typeof EngineClient.cancelPending === 'function') {
+      EngineClient.cancelPending();
+    }
     var gen = state.sessionGeneration;
+    var seq = state.pcOverlaySeq;
 
     EngineClient.analyzeCoachMove(preBoard.serialize(), { row: last.row, col: last.col }, last.color, {
       sensitivity: 'detailed'
     }).then(function (result) {
-      if (gen !== state.sessionGeneration || !result) return;
+      if (
+        gen !== state.sessionGeneration ||
+        seq !== state.pcOverlaySeq ||
+        !result ||
+        state.view !== 'parent-child'
+      ) {
+        return;
+      }
       var analysis = result.analysis;
       var advice = result.advice;
       var praise = result.praise;
