@@ -1268,4 +1268,420 @@
       'FOUR_THREE with counter-four trap must NOT claim hardcoded instant-win score MATE_SCORE-3'
     );
   });
+
+  // =========================================================
+  // Task 4: Real-Time Coach Analyzer, Explainer & Review Engine
+  // =========================================================
+
+  register('test_coach_opening_guards', function (t) {
+    var CA = root.Wuziqi.CoachAnalyzer;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(CA && typeof CA.analyzeMove === 'function', 'Wuziqi.CoachAnalyzer.analyzeMove should exist');
+
+    var empty = new Board(15);
+    var hashEmpty = [empty.hashLo, empty.hashHi, empty.moveCount];
+
+    // Move 1 Black at corner (0,0) -> OPENING_CENTER
+    var m1Corner = CA.analyzeMove(empty, { row: 0, col: 0 }, C.BLACK);
+    t.equal(m1Corner.shouldCoach, true, 'Move 1 Black at (0,0) should coach');
+    t.equal(m1Corner.category, 'OPENING_CENTER', 'Move 1 Black at (0,0) -> OPENING_CENTER');
+    t.equal(m1Corner.skillKey, 'globalVision', 'OPENING_CENTER maps to globalVision');
+    t.deepEqual(m1Corner.bestMove, { row: 7, col: 7 }, 'recommends center (7,7)');
+    t.deepEqual(m1Corner.highlights.focusSpot, [7, 7], 'focusSpot points to center');
+    t.deepEqual([empty.hashLo, empty.hashHi, empty.moveCount], hashEmpty, 'preBoard not mutated');
+
+    // Move 1 Black at center (7,7) -> no coaching
+    var m1Center = CA.analyzeMove(empty, { row: 7, col: 7 }, C.BLACK);
+    t.equal(m1Center.shouldCoach, false, 'Move 1 Black at (7,7) must NOT coach');
+    t.equal(m1Center.category, null, 'category null when not coaching');
+
+    // Move 2 White far from Black (7,7) -> OPENING_CENTER
+    var afterB0 = new Board(15);
+    afterB0.place(7, 7, C.BLACK);
+    var m2Far = CA.analyzeMove(afterB0, { row: 0, col: 0 }, C.WHITE);
+    t.equal(m2Far.shouldCoach, true, 'Move 2 White at (0,0) should coach');
+    t.equal(m2Far.category, 'OPENING_CENTER', 'Move 2 White at (0,0) -> OPENING_CENTER');
+    t.equal(m2Far.skillKey, 'globalVision', 'Move 2 OPENING_CENTER maps to globalVision');
+    t.ok(
+      Math.max(Math.abs(m2Far.bestMove.row - 7), Math.abs(m2Far.bestMove.col - 7)) === 1,
+      'recommends classic square next to Black (7,7)'
+    );
+
+    // Move 2 White near Black (7,7) -> no coaching
+    var m2Near = CA.analyzeMove(afterB0, { row: 6, col: 6 }, C.WHITE);
+    t.equal(m2Near.shouldCoach, false, 'Move 2 White at (6,6) must NOT coach');
+
+    // Move 2 White distance >= 4 from Black (7,7) (even inside center region) -> OPENING_CENTER
+    var m2Distant = CA.analyzeMove(afterB0, { row: 3, col: 7 }, C.WHITE);
+    t.equal(m2Distant.shouldCoach, true, 'Move 2 White at Chebyshev distance 4 should coach');
+    t.equal(m2Distant.category, 'OPENING_CENTER', 'distant Move 2 White -> OPENING_CENTER');
+  });
+
+  register('test_coach_all_6_categories_mutually_exclusive', function (t) {
+    var CA = root.Wuziqi.CoachAnalyzer;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(CA && typeof CA.analyzeMove === 'function', 'Wuziqi.CoachAnalyzer.analyzeMove should exist');
+
+    // 1a. MISSED_WIN: missed 1-move FIVE even while opp has rush-four
+    var bMiss5 = new Board(15);
+    bMiss5.place(7, 4, C.BLACK);
+    bMiss5.place(7, 5, C.BLACK);
+    bMiss5.place(7, 6, C.BLACK);
+    bMiss5.place(7, 7, C.BLACK);
+    bMiss5.place(10, 4, C.WHITE);
+    bMiss5.place(10, 5, C.WHITE);
+    bMiss5.place(10, 6, C.WHITE);
+    bMiss5.place(10, 7, C.WHITE);
+    bMiss5.place(10, 8, C.BLACK);
+    var rMiss5 = CA.analyzeMove(bMiss5, { row: 10, col: 3 }, C.BLACK);
+    t.equal(rMiss5.shouldCoach, true, 'missed FIVE triggers coach');
+    t.equal(rMiss5.category, 'MISSED_WIN', 'missed FIVE -> MISSED_WIN');
+    t.equal(rMiss5.skillKey, 'priority', 'MISSED_WIN -> priority');
+    t.ok(
+      rMiss5.bestMove.row === 7 && (rMiss5.bestMove.col === 3 || rMiss5.bestMove.col === 8),
+      'MISSED_WIN recommends immediate winning cell'
+    );
+
+    // 1b. MISSED_WIN: missed LIVE_FOUR while opp has live-three
+    var bMissL4 = new Board(15);
+    bMissL4.place(7, 5, C.BLACK);
+    bMissL4.place(7, 6, C.BLACK);
+    bMissL4.place(7, 7, C.BLACK);
+    bMissL4.place(11, 5, C.WHITE);
+    bMissL4.place(11, 6, C.WHITE);
+    bMissL4.place(11, 7, C.WHITE);
+    var rMissL4 = CA.analyzeMove(bMissL4, { row: 11, col: 4 }, C.BLACK);
+    t.equal(rMissL4.shouldCoach, true, 'missed LIVE_FOUR triggers coach');
+    t.equal(rMissL4.category, 'MISSED_WIN', 'missed LIVE_FOUR -> MISSED_WIN');
+    t.equal(rMissL4.skillKey, 'priority', 'missed LIVE_FOUR -> priority');
+    t.ok(
+      rMissL4.bestMove.row === 7 && (rMissL4.bestMove.col === 4 || rMissL4.bestMove.col === 8),
+      'recommends LIVE_FOUR cell'
+    );
+
+    // 2a. MISSED_DEFENSE: opp has rush-four while player has double-three -> MUST be MISSED_DEFENSE, NOT DOUBLE_THREAT
+    var bDefRush = new Board(15);
+    bDefRush.place(10, 4, C.WHITE);
+    bDefRush.place(10, 5, C.WHITE);
+    bDefRush.place(10, 6, C.WHITE);
+    bDefRush.place(10, 7, C.WHITE);
+    bDefRush.place(10, 8, C.BLACK);
+    bDefRush.place(7, 5, C.BLACK);
+    bDefRush.place(7, 6, C.BLACK);
+    bDefRush.place(5, 7, C.BLACK);
+    bDefRush.place(4, 7, C.BLACK);
+    var rDefRush = CA.analyzeMove(bDefRush, { row: 7, col: 7 }, C.BLACK);
+    t.equal(rDefRush.shouldCoach, true, 'ignoring opp rush-four triggers coach');
+    t.equal(rDefRush.category, 'MISSED_DEFENSE', 'rush-four vs double-three -> MISSED_DEFENSE');
+    t.equal(rDefRush.skillKey, 'globalVision', 'MISSED_DEFENSE -> globalVision');
+    t.deepEqual(rDefRush.bestMove, { row: 10, col: 3 }, 'recommends exact block of rush-four');
+    t.ok(rDefRush.highlights.dangerLines.length >= 1, 'dangerLines populated for missed rush-four');
+
+    // 2b. MISSED_DEFENSE: opp has remote jump-three while player plays locally
+    var bDefJ3 = new Board(15);
+    bDefJ3.place(2, 5, C.WHITE);
+    bDefJ3.place(2, 7, C.WHITE);
+    bDefJ3.place(2, 8, C.WHITE);
+    bDefJ3.place(11, 10, C.BLACK);
+    var rDefJ3 = CA.analyzeMove(bDefJ3, { row: 11, col: 11 }, C.BLACK);
+    t.equal(rDefJ3.shouldCoach, true, 'ignoring remote jump-three triggers coach');
+    t.equal(rDefJ3.category, 'MISSED_DEFENSE', 'remote jump-three -> MISSED_DEFENSE');
+    t.equal(rDefJ3.skillKey, 'globalVision', 'remote jump-three -> globalVision');
+    t.equal(rDefJ3.bestMove.row, 2, 'recommends defending row 2 jump-three');
+    t.ok(rDefJ3.highlights.dangerLines.length >= 1, 'dangerLines populated for jump-three');
+
+    // 3a. DOUBLE_THREAT: opp has live-three, player has FOUR_THREE -> DOUBLE_THREAT
+    var b43 = new Board(15);
+    b43.place(7, 5, C.BLACK);
+    b43.place(7, 8, C.BLACK);
+    b43.place(7, 9, C.BLACK);
+    b43.place(5, 7, C.BLACK);
+    b43.place(6, 7, C.BLACK);
+    b43.place(12, 5, C.WHITE);
+    b43.place(12, 6, C.WHITE);
+    b43.place(12, 7, C.WHITE);
+    var r43 = CA.analyzeMove(b43, { row: 12, col: 4 }, C.BLACK);
+    t.equal(r43.shouldCoach, true, 'missing FOUR_THREE triggers coach');
+    t.equal(r43.category, 'DOUBLE_THREAT', 'FOUR_THREE vs opp live-three -> DOUBLE_THREAT');
+    t.equal(r43.skillKey, 'doubleThreat', 'DOUBLE_THREAT -> doubleThreat');
+    t.deepEqual(r43.bestMove, { row: 7, col: 7 }, 'recommends FOUR_THREE square');
+    t.ok(r43.highlights.forkBeams.length >= 2, 'forkBeams populated for FOUR_THREE');
+
+    // 3b. DOUBLE_THREAT: quiet board where player misses DOUBLE_THREE
+    var bD3 = new Board(15);
+    bD3.place(7, 5, C.BLACK);
+    bD3.place(7, 6, C.BLACK);
+    bD3.place(5, 7, C.BLACK);
+    bD3.place(4, 7, C.BLACK);
+    bD3.place(12, 1, C.WHITE);
+    bD3.place(12, 13, C.WHITE);
+    var rD3 = CA.analyzeMove(bD3, { row: 7, col: 4 }, C.BLACK);
+    t.equal(rD3.shouldCoach, true, 'missing DOUBLE_THREE triggers coach');
+    t.equal(rD3.category, 'DOUBLE_THREAT', 'quiet DOUBLE_THREE -> DOUBLE_THREAT');
+    t.equal(rD3.skillKey, 'doubleThreat', 'DOUBLE_THREE -> doubleThreat');
+    t.deepEqual(rD3.bestMove, { row: 7, col: 7 }, 'recommends DOUBLE_THREE square');
+    t.ok(rD3.highlights.forkBeams.length >= 2, 'forkBeams populated for DOUBLE_THREE');
+
+    // 4. JUMP_LAYOUT: classic jump-four (● ● _ _ ●) beats weak adjacent move, with internal-only jumpArcs
+    var bJump = new Board(15);
+    bJump.place(7, 5, C.BLACK);
+    bJump.place(7, 6, C.BLACK);
+    bJump.place(7, 9, C.BLACK);
+    bJump.place(12, 2, C.WHITE);
+    bJump.place(12, 3, C.WHITE);
+    var rJump = CA.analyzeMove(bJump, { row: 6, col: 5 }, C.BLACK);
+    t.equal(rJump.shouldCoach, true, 'missing JUMP_FOUR triggers coach');
+    t.equal(rJump.category, 'JUMP_LAYOUT', 'jump-four vs weak move -> JUMP_LAYOUT');
+    t.equal(rJump.skillKey, 'jumpLayout', 'JUMP_LAYOUT -> jumpLayout');
+    t.ok(
+      rJump.bestMove.row === 7 && (rJump.bestMove.col === 7 || rJump.bestMove.col === 8),
+      'recommends jump-four cell (7,7) or (7,8), got ' + JSON.stringify(rJump.bestMove)
+    );
+    t.ok(rJump.highlights.jumpArcs.length >= 1, 'jumpArcs populated');
+    var arc = rJump.highlights.jumpArcs[0];
+    t.ok(arc.from && arc.skip && arc.to, 'jumpArc has from/skip/to');
+    var minCol = Math.min(arc.from[1], arc.to[1]);
+    var maxCol = Math.max(arc.from[1], arc.to[1]);
+    t.ok(arc.skip[0] === 7 && arc.skip[1] > minCol && arc.skip[1] < maxCol, 'jumpArc.skip is strictly internal');
+
+    // 5. ATTACK_DEFEND_COMBO: blocking opp live-three on the side that also builds own live-three
+    var bCombo = new Board(15);
+    bCombo.place(7, 5, C.WHITE);
+    bCombo.place(7, 6, C.WHITE);
+    bCombo.place(7, 7, C.WHITE);
+    bCombo.place(5, 8, C.BLACK);
+    bCombo.place(6, 8, C.BLACK);
+    var rCombo = CA.analyzeMove(bCombo, { row: 7, col: 4 }, C.BLACK);
+    t.equal(rCombo.shouldCoach, true, 'blocking useless side triggers coach');
+    t.equal(rCombo.category, 'ATTACK_DEFEND_COMBO', 'attack+defend side -> ATTACK_DEFEND_COMBO');
+    t.equal(rCombo.skillKey, 'twoBirds', 'ATTACK_DEFEND_COMBO -> twoBirds');
+    t.deepEqual(rCombo.bestMove, { row: 7, col: 8 }, 'recommends combo square (7,8)');
+    t.ok(rCombo.highlights.forkBeams.length >= 2, 'forkBeams populated for ATTACK_DEFEND_COMBO');
+
+    // 6. BETTER_GLOBAL_SPOT: cramped dead corner move vs wide-open active region
+    var bGlobal = new Board(15);
+    bGlobal.place(7, 7, C.WHITE);
+    bGlobal.place(7, 8, C.WHITE);
+    bGlobal.place(6, 6, C.WHITE);
+    bGlobal.place(9, 4, C.BLACK);
+    bGlobal.place(10, 5, C.BLACK);
+    var rGlobal = CA.analyzeMove(bGlobal, { row: 0, col: 0 }, C.BLACK);
+    t.equal(rGlobal.shouldCoach, true, 'dead corner move triggers coach');
+    t.equal(rGlobal.category, 'BETTER_GLOBAL_SPOT', 'dead corner vs center -> BETTER_GLOBAL_SPOT');
+    t.equal(rGlobal.skillKey, 'globalVision', 'BETTER_GLOBAL_SPOT -> globalVision');
+    t.ok(
+      Math.max(Math.abs(rGlobal.bestMove.row - 0), Math.abs(rGlobal.bestMove.col - 0)) >= 3 &&
+      rGlobal.bestMove.row >= 2 && rGlobal.bestMove.row <= 12 &&
+      rGlobal.bestMove.col >= 2 && rGlobal.bestMove.col <= 12,
+      'recommends wide-open inner region away from dead corner, got ' + JSON.stringify(rGlobal.bestMove)
+    );
+  });
+
+  register('test_coach_no_nagging_on_good_move_and_praise', function (t) {
+    var CA = root.Wuziqi.CoachAnalyzer;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+
+    // Playing winning FIVE must never be scolded
+    var bWin = new Board(15);
+    bWin.place(7, 4, C.BLACK);
+    bWin.place(7, 5, C.BLACK);
+    bWin.place(7, 6, C.BLACK);
+    bWin.place(7, 7, C.BLACK);
+    bWin.place(10, 4, C.WHITE);
+    bWin.place(10, 5, C.WHITE);
+    bWin.place(10, 6, C.WHITE);
+    bWin.place(10, 7, C.WHITE);
+    bWin.place(10, 8, C.BLACK);
+    var rWin = CA.analyzeMove(bWin, { row: 7, col: 3 }, C.BLACK);
+    t.equal(rWin.shouldCoach, false, 'playing immediate FIVE must NOT coach');
+    t.equal(rWin.shouldPraise, true, 'playing immediate FIVE earns praise');
+    t.equal(rWin.skillKey, 'priority', 'immediate FIVE praise skillKey -> priority');
+
+    // Playing best move or symmetric equivalent on JUMP_THREE board -> no coaching + praise jumpLayout
+    var bJump = new Board(15);
+    bJump.place(7, 5, C.BLACK);
+    bJump.place(7, 8, C.BLACK);
+    bJump.place(12, 2, C.WHITE);
+    bJump.place(2, 12, C.WHITE);
+
+    var rJ6 = CA.analyzeMove(bJump, { row: 7, col: 6 }, C.BLACK);
+    var rJ7 = CA.analyzeMove(bJump, { row: 7, col: 7 }, C.BLACK);
+    t.equal(rJ6.shouldCoach, false, '(7,6) jump-three must NOT coach');
+    t.equal(rJ7.shouldCoach, false, 'symmetric (7,7) jump-three must NOT coach');
+    t.equal(rJ6.shouldPraise, true, '(7,6) jump-three earns praise');
+    t.equal(rJ6.skillKey, 'jumpLayout', 'jump-three praise skillKey -> jumpLayout');
+    t.equal(rJ7.shouldPraise, true, '(7,7) symmetric jump-three earns praise');
+    t.equal(rJ7.skillKey, 'jumpLayout', 'symmetric jump-three praise skillKey -> jumpLayout');
+
+    // Playing best or symmetric JUMP_FOUR -> no coaching + praise jumpLayout
+    var bJ4 = new Board(15);
+    bJ4.place(7, 5, C.BLACK);
+    bJ4.place(7, 6, C.BLACK);
+    bJ4.place(7, 9, C.BLACK);
+    bJ4.place(12, 2, C.WHITE);
+    bJ4.place(12, 3, C.WHITE);
+    var rJ4a = CA.analyzeMove(bJ4, { row: 7, col: 7 }, C.BLACK);
+    var rJ4b = CA.analyzeMove(bJ4, { row: 7, col: 8 }, C.BLACK);
+    t.equal(rJ4a.shouldCoach, false, '(7,7) jump-four must NOT coach');
+    t.equal(rJ4b.shouldCoach, false, 'symmetric (7,8) jump-four must NOT coach');
+    t.equal(rJ4a.shouldPraise, true, '(7,7) jump-four earns praise');
+    t.equal(rJ4b.shouldPraise, true, '(7,8) symmetric jump-four earns praise');
+
+    // Playing independent ATTACK_DEFEND_COMBO -> no coaching + praise twoBirds
+    var bCombo = new Board(15);
+    bCombo.place(7, 5, C.WHITE);
+    bCombo.place(7, 6, C.WHITE);
+    bCombo.place(7, 7, C.WHITE);
+    bCombo.place(5, 8, C.BLACK);
+    bCombo.place(6, 8, C.BLACK);
+    var rComboGood = CA.analyzeMove(bCombo, { row: 7, col: 8 }, C.BLACK);
+    t.equal(rComboGood.shouldCoach, false, 'combo (7,8) must NOT coach');
+    t.equal(rComboGood.shouldPraise, true, 'combo (7,8) earns praise');
+    t.equal(rComboGood.skillKey, 'twoBirds', 'combo praise skillKey -> twoBirds');
+
+    // Playing independent DOUBLE_THREE -> no coaching + praise doubleThreat
+    var bD3 = new Board(15);
+    bD3.place(7, 5, C.BLACK);
+    bD3.place(7, 6, C.BLACK);
+    bD3.place(5, 7, C.BLACK);
+    bD3.place(4, 7, C.BLACK);
+    bD3.place(12, 1, C.WHITE);
+    bD3.place(12, 13, C.WHITE);
+
+    var rD3 = CA.analyzeMove(bD3, { row: 7, col: 7 }, C.BLACK);
+    t.equal(rD3.shouldCoach, false, 'playing DOUBLE_THREE must NOT coach');
+    t.equal(rD3.shouldPraise, true, 'playing DOUBLE_THREE earns praise');
+    t.equal(rD3.skillKey, 'doubleThreat', 'DOUBLE_THREE praise skillKey -> doubleThreat');
+
+    // scanGlobalBoard returns dangerPoints & goodPoints
+    var bScan = new Board(15);
+    bScan.place(2, 5, C.WHITE);
+    bScan.place(2, 6, C.WHITE);
+    bScan.place(2, 7, C.WHITE);
+    bScan.place(10, 5, C.BLACK);
+    bScan.place(10, 6, C.BLACK);
+    var scan = CA.scanGlobalBoard(bScan, C.BLACK);
+    t.ok(Array.isArray(scan.dangerPoints) && scan.dangerPoints.length >= 2, 'scanGlobalBoard finds White live-three threats');
+    t.ok(Array.isArray(scan.goodPoints) && scan.goodPoints.length >= 1, 'scanGlobalBoard finds goodPoints');
+  });
+
+  register('test_explainer_chinese_copy_non_empty', function (t) {
+    var EX = root.Wuziqi.CoachExplainer;
+    var C = root.Wuziqi.Constants;
+    t.ok(EX && typeof EX.formatAdvice === 'function', 'Wuziqi.CoachExplainer.formatAdvice should exist');
+    t.ok(typeof EX.formatPraise === 'function', 'Wuziqi.CoachExplainer.formatPraise should exist');
+
+    var categories = [
+      { category: 'OPENING_CENTER', skillKey: 'globalVision' },
+      { category: 'MISSED_WIN', skillKey: 'priority' },
+      { category: 'MISSED_DEFENSE', skillKey: 'globalVision' },
+      { category: 'DOUBLE_THREAT', skillKey: 'doubleThreat' },
+      { category: 'JUMP_LAYOUT', skillKey: 'jumpLayout' },
+      { category: 'ATTACK_DEFEND_COMBO', skillKey: 'twoBirds' },
+      { category: 'BETTER_GLOBAL_SPOT', skillKey: 'globalVision' }
+    ];
+
+    for (var i = 0; i < categories.length; i++) {
+      var item = categories[i];
+      var advice = EX.formatAdvice({
+        shouldCoach: true,
+        category: item.category,
+        skillKey: item.skillKey,
+        bestMove: { row: 7, col: 7 },
+        childMove: { row: 0, col: 0 },
+        highlights: { dangerLines: [], jumpArcs: [], forkBeams: [], focusSpot: [7, 7] }
+      }, 15);
+      t.ok(typeof advice.title === 'string' && advice.title.length > 0, item.category + ' title non-empty');
+      t.ok(typeof advice.body === 'string' && advice.body.length > 0, item.category + ' body non-empty');
+      t.ok(advice.body.length <= 65, item.category + ' body <= 65 chars (got ' + advice.body.length + ')');
+      t.ok(typeof advice.speechText === 'string' && advice.speechText.length > 0, item.category + ' speechText non-empty');
+      t.equal(advice.skillKey, item.skillKey, item.category + ' skillKey preserved');
+      t.ok(advice.skillName && advice.badgeEmoji, item.category + ' skillName & badgeEmoji populated');
+      t.ok(/[\u4e00-\u9fa5]/.test(advice.title + advice.body), item.category + ' copy contains Chinese');
+    }
+
+    var skillKeys = Object.keys(C.SKILLS);
+    for (var j = 0; j < skillKeys.length; j++) {
+      var praise = EX.formatPraise({ shouldPraise: true, skillKey: skillKeys[j] });
+      t.ok(praise.title && praise.body && praise.badgeEmoji, skillKeys[j] + ' praise non-empty');
+      t.equal(praise.skillKey, skillKeys[j], skillKeys[j] + ' praise skillKey matches');
+    }
+  });
+
+  register('test_review_extracts_turning_points_and_filters', function (t) {
+    var RV = root.Wuziqi.Review;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+    t.ok(RV && typeof RV.analyzeGame === 'function', 'Wuziqi.Review.analyzeGame should exist');
+    t.ok(typeof RV.analyzeMoveStep === 'function', 'Wuziqi.Review.analyzeMoveStep should exist');
+    t.ok(typeof RV.finalizeTurningPoints === 'function', 'Wuziqi.Review.finalizeTurningPoints should exist');
+
+    // 12-move sample game with an obvious missed defense by Black at moveIndex 8
+    // Moves 0..7 build White's LIVE_THREE at row 7 cols (5,6,7) while Black ignores it at move 8
+    var game12 = [
+      { row: 7, col: 7, color: C.BLACK }, // 0 B
+      { row: 6, col: 5, color: C.WHITE }, // 1 W
+      { row: 8, col: 7, color: C.BLACK }, // 2 B
+      { row: 6, col: 6, color: C.WHITE }, // 3 W
+      { row: 9, col: 6, color: C.BLACK }, // 4 B
+      { row: 6, col: 7, color: C.WHITE }, // 5 W -> LIVE_THREE at row 6 (5,6,7)!
+      { row: 11, col: 11, color: C.BLACK }, // 6 B -> BLUNDER! Ignores White's LIVE_THREE!
+      { row: 6, col: 8, color: C.WHITE }, // 7 W -> LIVE_FOUR at row 6 (5,6,7,8)!
+      { row: 12, col: 11, color: C.BLACK }, // 8 B -> BLUNDER! Ignores White's LIVE_FOUR!
+      { row: 6, col: 9, color: C.WHITE }, // 9 W -> FIVE wins? Wait: keep game going cleanly to 12 moves
+      { row: 5, col: 5, color: C.BLACK }, // 10 B
+      { row: 10, col: 10, color: C.WHITE } // 11 W
+    ];
+    // Actually block (6,9) first so White doesn't prematurely win before move 11, or just test 12 non-win moves:
+    game12[9] = { row: 6, col: 4, color: C.WHITE };
+    game12[8] = { row: 6, col: 9, color: C.BLACK }; // blocks right side, leaves (6,4) open
+    // Wait: make move 6 the clear missed defense of White's LIVE_THREE and move 8 a missed defense of White's RUSH_FOUR
+    game12[9] = { row: 10, col: 12, color: C.WHITE }; // harmless (wait: keeps 12 moves valid)
+    game12[10] = { row: 12, col: 10, color: C.BLACK };
+    game12[11] = { row: 5, col: 6, color: C.WHITE };
+
+    var progressCalls = [];
+    var revAll = RV.analyzeGame(game12, 15, {
+      sideFilter: 'all',
+      maxPoints: 3,
+      onProgress: function (ratio) { progressCalls.push(ratio); }
+    });
+    t.ok(revAll.turningPoints.length >= 1 && revAll.turningPoints.length <= 3, '12-move game yields 1..3 turning points');
+    t.ok(
+      revAll.turningPoints.some(function (tp) { return tp.moveIndex === 6 && tp.category === 'MISSED_DEFENSE'; }),
+      'turning points pinpoint Black blunder at moveIndex 6, got ' + JSON.stringify(revAll.turningPoints.map(function (p) { return [p.moveIndex, p.category]; }))
+    );
+    t.ok(typeof revAll.summaryText === 'string' && revAll.summaryText.length > 0, 'summaryText non-empty');
+    t.equal(progressCalls.length, 12, 'onProgress called once per move');
+    t.equal(progressCalls[11], 1, 'final progress reaches 1');
+
+    // sideFilter: 'black' keeps only Black moves
+    var revBlack = RV.analyzeGame(game12, 15, { sideFilter: 'black', maxPoints: 3 });
+    t.ok(revBlack.turningPoints.length >= 1, 'black filter yields >= 1 turning point');
+    for (var i = 0; i < revBlack.turningPoints.length; i++) {
+      t.equal(revBlack.turningPoints[i].color, C.BLACK, 'sideFilter black keeps only BLACK moves');
+    }
+
+    // Step helper + finalizeTurningPoints matches analyzeGame
+    var boardStep = new Board(15);
+    var steps = [];
+    for (var k = 0; k < game12.length; k++) {
+      steps.push(RV.analyzeMoveStep(boardStep, game12[k], 15));
+      boardStep.place(game12[k].row, game12[k].col, game12[k].color);
+    }
+    var fromSteps = RV.finalizeTurningPoints(steps, { sideFilter: 'black', maxPoints: 3 });
+    t.equal(fromSteps.turningPoints.length, revBlack.turningPoints.length, 'finalizeTurningPoints matches analyzeGame count');
+
+    // 2-move normal game -> turningPoints: []
+    var game2 = [
+      { row: 7, col: 7, color: C.BLACK },
+      { row: 6, col: 6, color: C.WHITE }
+    ];
+    var rev2 = RV.analyzeGame(game2, 15, { sideFilter: 'all', maxPoints: 3 });
+    t.deepEqual(rev2.turningPoints, [], '2-move normal game returns empty turningPoints');
+    t.ok(typeof rev2.summaryText === 'string' && rev2.summaryText.length > 0, '2-move game still produces summaryText');
+  });
 })(globalThis);

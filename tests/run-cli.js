@@ -7,6 +7,9 @@
     'js/engine/patterns.js',
     'js/engine/vcf.js',
     'js/engine/ai.js',
+    'js/coach/analyzer.js',
+    'js/coach/explainer.js',
+    'js/coach/review.js',
     'tests/engine-tests.js'
   ];
 
