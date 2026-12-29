@@ -1110,4 +1110,162 @@
     t.equal(step.value.score, syncRes.score, 'stepwise score matches sync');
     t.equal(step.value.depth, syncRes.depth, 'stepwise depth matches sync');
   });
+
+  register('test_vcf_aborted_flag_and_no_false_refutation', function (t) {
+    var VCF = root.Wuziqi.VCF;
+    var AI = root.Wuziqi.AI;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+
+    // 1. Normal win completes with aborted: false
+    var b3 = build3PlyJumpVCFBoard(Board, C);
+    var resWin = VCF.findVCF(b3, C.BLACK, 12, 200);
+    t.equal(resWin.win, true, '3-ply win');
+    t.equal(resWin.aborted, false, 'completed winning VCF sets aborted: false');
+
+    // 2. Normal exhausted search completes with aborted: false
+    var bNoWin = new Board(15);
+    bNoWin.place(7, 7, C.BLACK);
+    bNoWin.place(7, 8, C.WHITE);
+    bNoWin.place(6, 7, C.BLACK);
+    var resNoWin = VCF.findVCF(bNoWin, C.BLACK, 5, 200);
+    t.equal(resNoWin.win, false, 'no VCF on sparse opening');
+    t.equal(resNoWin.aborted, false, 'exhausted search sets aborted: false');
+
+    // 3. Zero/tiny timeLimitMs sets aborted: true
+    var resZero = VCF.findVCF(b3, C.BLACK, 12, 0);
+    t.equal(resZero.win, false, 'timeLimitMs=0 cannot win');
+    t.equal(resZero.aborted, true, 'timeLimitMs=0 sets aborted: true');
+
+    // Build a dense non-winning rush-four board (all capped lines, no LIVE_THREE) to force a 1ms timeout abort
+    var bBusy = new Board(15);
+    var rowStarts = [1, 4, 7, 10, 13];
+    for (var rs = 0; rs < rowStarts.length; rs++) {
+      var rr = rowStarts[rs];
+      bBusy.place(rr, 1, C.WHITE);
+      bBusy.place(rr, 2, C.BLACK);
+      bBusy.place(rr, 3, C.BLACK);
+      bBusy.place(rr, 4, C.BLACK);
+      bBusy.place(rr, 8, C.WHITE);
+      bBusy.place(rr, 9, C.BLACK);
+      bBusy.place(rr, 10, C.BLACK);
+      bBusy.place(rr, 11, C.BLACK);
+      bBusy.place(rr, 14, C.WHITE);
+    }
+    var resTiny = VCF.findVCF(bBusy, C.BLACK, 14, 1);
+    t.equal(resTiny.win, false, 'tiny budget aborts without false win');
+    t.equal(resTiny.aborted, true, 'hitting 1ms deadline sets aborted: true');
+
+    // 4. Lv.4 preemption must NOT treat an aborted recheck as a sole short-circuit vcf_block
+    var bPreempt = new Board(15);
+    bPreempt.place(7, 7, C.BLACK);
+    bPreempt.place(7, 8, C.WHITE);
+    bPreempt.place(8, 6, C.BLACK);
+    bPreempt.place(6, 6, C.WHITE);
+    bPreempt.place(5, 7, C.BLACK);
+    bPreempt.place(8, 8, C.WHITE);
+
+    var origFindVCF = VCF.findVCF;
+    var callIdx = 0;
+    try {
+      // Scenario A: 1 candidate proven safe, remaining candidates abort
+      VCF.findVCF = function () {
+        callIdx++;
+        if (callIdx === 1) {
+          return { win: false, move: null, line: [], nodes: 5, aborted: false };
+        }
+        if (callIdx === 2) {
+          return {
+            win: true,
+            move: { row: 6, col: 7 },
+            line: [{ row: 6, col: 7, color: C.WHITE }, { row: 5, col: 6, color: C.BLACK }],
+            nodes: 10,
+            aborted: false
+          };
+        }
+        if (callIdx === 3) {
+          return { win: false, move: null, line: [], nodes: 5, aborted: false };
+        }
+        return { win: false, move: null, line: [], nodes: 5, aborted: true };
+      };
+      var resPartial = AI.chooseMove(bPreempt, C.BLACK, 4, {
+        maxDepth: 2,
+        timeLimitMs: 500,
+        deterministic: true
+      });
+      t.notEqual(resPartial.reason, 'vcf_block', 'partial/aborted refutation must not short-circuit as vcf_block');
+      t.equal(resPartial.depth, 2, 'partial/aborted refutation must still run Alpha-Beta search');
+
+      // Scenario B: all candidate rechecks abort
+      callIdx = 0;
+      VCF.findVCF = function () {
+        callIdx++;
+        if (callIdx === 1) {
+          return { win: false, move: null, line: [], nodes: 5, aborted: false };
+        }
+        if (callIdx === 2) {
+          return {
+            win: true,
+            move: { row: 6, col: 7 },
+            line: [{ row: 6, col: 7, color: C.WHITE }, { row: 5, col: 6, color: C.BLACK }],
+            nodes: 10,
+            aborted: false
+          };
+        }
+        return { win: false, move: null, line: [], nodes: 5, aborted: true };
+      };
+      var resAllAbort = AI.chooseMove(bPreempt, C.BLACK, 4, {
+        maxDepth: 2,
+        timeLimitMs: 500,
+        deterministic: true
+      });
+      t.equal(resAllAbort.reason, 'search', 'all-aborted refutation must fall back to Alpha-Beta search');
+      t.equal(resAllAbort.depth, 2, 'all-aborted refutation must run Alpha-Beta to depth 2');
+    } finally {
+      VCF.findVCF = origFindVCF;
+    }
+  });
+
+  register('test_ai_four_three_counter_trap_not_short_circuited', function (t) {
+    var AI = root.Wuziqi.AI;
+    var VCF = root.Wuziqi.VCF;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+
+    // BLACK (7,7) creates FOUR_THREE:
+    //   horizontal jump RUSH_FOUR X(7,5) _(7,6) X(7,7) X(7,8) X(7,9) -> forces WHITE (7,6)
+    //   vertical LIVE_THREE _(4,7) X(5,7) X(6,7) X(7,7) _(8,7)
+    // TRAP: WHITE (8,6),(9,6),(10,6) blocked at (11,6) is only a SLEEP_THREE (no defForcedWin),
+    //   but WHITE's forced block at (7,6) creates a counter RUSH_FOUR threatening (6,6)!
+    var bTrap = new Board(15);
+    bTrap.place(7, 5, C.BLACK);
+    bTrap.place(7, 8, C.BLACK);
+    bTrap.place(7, 9, C.BLACK);
+    bTrap.place(5, 7, C.BLACK);
+    bTrap.place(6, 7, C.BLACK);
+    bTrap.place(8, 6, C.WHITE);
+    bTrap.place(9, 6, C.WHITE);
+    bTrap.place(10, 6, C.WHITE);
+    bTrap.place(11, 6, C.BLACK);
+
+    var vcfCheck = VCF.findVCF(bTrap, C.BLACK, 12, 200);
+    t.equal(vcfCheck.win, false, 'VCF rejects FOUR_THREE when forced block creates defender counter-rush-four');
+
+    var iter = AI.chooseMoveStepwise(bTrap, C.BLACK, 4, {
+      maxDepth: 2,
+      timeLimitMs: 1000,
+      deterministic: true
+    });
+    var step1 = iter.next();
+    t.equal(step1.done, false, 'initPhase must NOT short-circuit FOUR_THREE as an instant win');
+    t.equal(step1.value.depth, 1, 'first stepwise yield completed depth 1 search');
+
+    var step2 = iter.next();
+    t.equal(step2.done, true, 'second stepwise yield finishes maxDepth 2');
+    t.equal(step2.value.depth, 2, 'FOUR_THREE position searched to depth 2');
+    t.ok(
+      step2.value.score !== 9999997,
+      'FOUR_THREE with counter-four trap must NOT claim hardcoded instant-win score MATE_SCORE-3'
+    );
+  });
 })(globalThis);

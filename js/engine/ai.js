@@ -163,9 +163,9 @@
         } else if (def.hasFive) {
           defFive.push({ row: cr, col: cc, heuristic: h, tier: 3 });
         } else if (atk.hasLiveFour || atk.isDoubleFour) {
-          atkInstantWin.push({ row: cr, col: cc, heuristic: h, tier: 2 });
+          atkInstantWin.push({ row: cr, col: cc, heuristic: h, tier: 2, isInstantWin: true });
         } else if (atk.isFourThree) {
-          atkFourThree.push({ row: cr, col: cc, heuristic: h, tier: 2 });
+          atkFourThree.push({ row: cr, col: cc, heuristic: h, tier: 2, isInstantWin: false });
         } else if (def.hasLiveFour || def.isDoubleFour || def.isFourThree) {
           defForcedWin.push({ row: cr, col: cc, heuristic: h, tier: 1 });
         } else if (atk.hasRushFour) {
@@ -437,9 +437,15 @@
     var perCandBudget = Math.max(10, Math.min(40, Math.floor(budgetMs / Math.max(1, maxTest))));
     var checkDepth = Math.min(10, vcfDepth);
     var safe = [];
+    var unknown = [];
+    var hadIncomplete = toTest.length > maxTest;
 
     for (var k = 0; k < maxTest; k++) {
       if (Date.now() >= refuteEnd) {
+        hadIncomplete = true;
+        for (var u = k; u < toTest.length; u++) {
+          unknown.push(toTest[u]);
+        }
         break;
       }
       var cand = toTest[k];
@@ -448,23 +454,44 @@
 
       if (placed.win) {
         board.undo();
-        return [cand];
+        return { moves: [cand], provenComplete: true, safeCount: 1 };
       }
 
       var remain = Math.min(perCandBudget, refuteEnd - Date.now());
       if (remain <= 0) {
         board.undo();
+        hadIncomplete = true;
+        for (var u2 = k; u2 < toTest.length; u2++) {
+          unknown.push(toTest[u2]);
+        }
         break;
       }
       var recheck = VCF.findVCF(board, oppColor, checkDepth, remain);
       board.undo();
 
-      if (!recheck.win) {
+      if (recheck.aborted) {
+        hadIncomplete = true;
+        unknown.push(cand);
+      } else if (!recheck.win) {
         safe.push(cand);
       }
     }
 
-    return safe.length > 0 ? safe : null;
+    if (hadIncomplete && unknown.length === 0 && toTest.length > maxTest) {
+      for (var tIdx = maxTest; tIdx < toTest.length; tIdx++) {
+        unknown.push(toTest[tIdx]);
+      }
+    }
+
+    if (safe.length === 0) {
+      return null;
+    }
+
+    return {
+      moves: hadIncomplete ? safe.concat(unknown) : safe,
+      provenComplete: !hadIncomplete,
+      safeCount: safe.length
+    };
   }
 
   function selectTopNWeighted(rootScores, topN) {
@@ -837,7 +864,8 @@
       }
 
       // 4. Instant 1-move LIVE_FOUR / DOUBLE_FOUR when opponent has no FIVE
-      if (rootCands[0].tier === 2 && reasonTag !== 'forced_block' && rootCands.length === 1) {
+      //    (FOUR_THREE is excluded because defender's forced block may create a counter-threat)
+      if (rootCands[0].isInstantWin && reasonTag !== 'forced_block') {
         finished = true;
         bestResult = makeResult(rootCands[0].row, rootCands[0].col, MATE_SCORE - 3, 1, nodes, 'search', null, startTime);
         return;
@@ -852,14 +880,16 @@
           nodes += oppVcf.nodes;
           if (oppVcf.win) {
             var refuteBudget = Math.min(200, Math.floor(timeLimitMs * 0.15), deadline - Date.now());
-            var safe = filterRefutingMoves(board, aiColor, oppColor, rootCands, oppVcf, vcfDepth, refuteBudget, deadline);
-            if (safe && safe.length > 0) {
-              rootCands = safe;
-              reasonTag = 'vcf_block';
-              if (rootCands.length === 1) {
-                finished = true;
-                bestResult = makeResult(rootCands[0].row, rootCands[0].col, 0, 1, nodes, 'vcf_block', null, startTime);
-                return;
+            var refuteRes = filterRefutingMoves(board, aiColor, oppColor, rootCands, oppVcf, vcfDepth, refuteBudget, deadline);
+            if (refuteRes && refuteRes.moves.length > 0) {
+              rootCands = refuteRes.moves;
+              if (refuteRes.provenComplete) {
+                reasonTag = 'vcf_block';
+                if (rootCands.length === 1) {
+                  finished = true;
+                  bestResult = makeResult(rootCands[0].row, rootCands[0].col, 0, 1, nodes, 'vcf_block', null, startTime);
+                  return;
+                }
               }
             }
           }

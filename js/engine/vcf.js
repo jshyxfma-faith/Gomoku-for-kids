@@ -173,10 +173,12 @@
       !board ||
       board.moveCount === 0 ||
       maxDepth <= 0 ||
-      timeLimitMs <= 0 ||
       (attackerColor !== BLACK && attackerColor !== WHITE)
     ) {
-      return { win: false, move: null, line: [], nodes: 0 };
+      return { win: false, move: null, line: [], nodes: 0, aborted: false };
+    }
+    if (timeLimitMs <= 0) {
+      return { win: false, move: null, line: [], nodes: 0, aborted: true };
     }
 
     var defenderColor = opponent(attackerColor);
@@ -321,6 +323,7 @@
     var winningLine = null;
     for (var limit = startLimit; limit <= maxDepth; limit += 2) {
       if (Date.now() >= deadline) {
+        aborted = true;
         break;
       }
       winningLine = search(0, limit);
@@ -334,7 +337,8 @@
         win: true,
         move: { row: winningLine[0].row, col: winningLine[0].col },
         line: winningLine,
-        nodes: nodes
+        nodes: nodes,
+        aborted: false
       };
     }
 
@@ -342,7 +346,8 @@
       win: false,
       move: null,
       line: [],
-      nodes: nodes
+      nodes: nodes,
+      aborted: aborted
     };
   }
 
