@@ -660,6 +660,99 @@
     var winsEnds = P.findImmediateWins(bWinEnds, C.WHITE);
     t.equal(winsEnds.length, 2, 'open four has two immediate winning cells');
     t.ok(winsEnds.some(function (p) { return p.row === 5 && p.col === 4; }), 'left win');
+    t.ok(winsEnds.some(function (p) { return p.row === 5 && p.col === 4; }), 'left win');
     t.ok(winsEnds.some(function (p) { return p.row === 5 && p.col === 9; }), 'right win');
+  });
+
+  register('test_patterns_combined_priority_tiers', function (t) {
+    var P = root.Wuziqi.Patterns;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+
+    // Scenario 1: immediate FIVE win vs blocking opponent FIVE + creating LIVE_FOUR + RUSH_FOUR
+    var bFive = new Board(15);
+    bFive.place(2, 2, C.BLACK);
+    bFive.place(2, 3, C.BLACK);
+    bFive.place(2, 4, C.BLACK);
+    bFive.place(2, 5, C.BLACK);
+
+    // Block point (10, 8): WHITE vertical FIVE threat + BLACK horizontal LIVE_FOUR + BLACK diagonal RUSH_FOUR
+    bFive.place(6, 8, C.WHITE);
+    bFive.place(7, 8, C.WHITE);
+    bFive.place(8, 8, C.WHITE);
+    bFive.place(9, 8, C.WHITE);
+    bFive.place(10, 5, C.BLACK);
+    bFive.place(10, 6, C.BLACK);
+    bFive.place(10, 7, C.BLACK);
+    bFive.place(6, 4, C.WHITE);
+    bFive.place(7, 5, C.BLACK);
+    bFive.place(8, 6, C.BLACK);
+    bFive.place(9, 7, C.BLACK);
+
+    var winMove = P.analyzePointCombined(bFive, 2, 6, C.BLACK);
+    var blockFiveAndCombo = P.analyzePointCombined(bFive, 10, 8, C.BLACK);
+    t.equal(winMove.attack.hasFive, true, 'winMove creates FIVE');
+    t.equal(winMove.defense.hasFive, false, 'winMove does not block FIVE');
+    t.equal(blockFiveAndCombo.defense.hasFive, true, 'blockFiveAndCombo blocks opp FIVE');
+    t.equal(blockFiveAndCombo.attack.hasLiveFour, true, 'blockFiveAndCombo creates LIVE_FOUR');
+    t.equal(blockFiveAndCombo.attack.hasRushFour, true, 'blockFiveAndCombo creates RUSH_FOUR');
+    t.ok(
+      winMove.totalScore > blockFiveAndCombo.totalScore,
+      'immediate FIVE win must strictly outrank blocking opp FIVE + LIVE_FOUR + RUSH_FOUR'
+    );
+
+    // Pure block of opp FIVE for intra-tier tiebreaking check
+    var bPureBlock = new Board(15);
+    bPureBlock.place(6, 8, C.WHITE);
+    bPureBlock.place(7, 8, C.WHITE);
+    bPureBlock.place(8, 8, C.WHITE);
+    bPureBlock.place(9, 8, C.WHITE);
+    var pureBlockFive = P.analyzePointCombined(bPureBlock, 10, 8, C.BLACK);
+    t.ok(
+      blockFiveAndCombo.totalScore > pureBlockFive.totalScore,
+      'within defense.hasFive tier, extra attack threats still break ties higher'
+    );
+
+    // Scenario 2: creating LIVE_FOUR vs blocking opp LIVE_FOUR + creating RUSH_FOUR
+    var bFour = new Board(15);
+    bFour.place(2, 3, C.BLACK);
+    bFour.place(2, 4, C.BLACK);
+    bFour.place(2, 5, C.BLACK);
+
+    bFour.place(7, 8, C.WHITE);
+    bFour.place(8, 8, C.WHITE);
+    bFour.place(9, 8, C.WHITE);
+    bFour.place(10, 4, C.WHITE);
+    bFour.place(10, 5, C.BLACK);
+    bFour.place(10, 6, C.BLACK);
+    bFour.place(10, 7, C.BLACK);
+
+    var liveFourAttack = P.analyzePointCombined(bFour, 2, 6, C.BLACK);
+    var blockLiveFourAndRush = P.analyzePointCombined(bFour, 10, 8, C.BLACK);
+    t.equal(liveFourAttack.attack.hasLiveFour, true, 'liveFourAttack creates LIVE_FOUR');
+    t.equal(blockLiveFourAndRush.defense.hasLiveFour, true, 'blockLiveFourAndRush blocks opp LIVE_FOUR');
+    t.equal(blockLiveFourAndRush.attack.hasRushFour, true, 'blockLiveFourAndRush creates RUSH_FOUR');
+    t.equal(blockLiveFourAndRush.attack.hasLiveFour, false, 'blockLiveFourAndRush does not create LIVE_FOUR');
+    t.ok(
+      liveFourAttack.totalScore > blockLiveFourAndRush.totalScore,
+      'attack LIVE_FOUR must strictly outrank defense LIVE_FOUR + attack RUSH_FOUR'
+    );
+    t.ok(
+      pureBlockFive.totalScore > liveFourAttack.totalScore,
+      'blocking opp FIVE must strictly outrank creating own LIVE_FOUR'
+    );
+
+    // Scenario 3: DOUBLE_THREE attack stays strictly below forced-win defense tier
+    var bD3 = new Board(15);
+    bD3.place(7, 5, C.BLACK);
+    bD3.place(7, 6, C.BLACK);
+    bD3.place(5, 7, C.BLACK);
+    bD3.place(4, 7, C.BLACK);
+    var d3Attack = P.analyzePointCombined(bD3, 7, 7, C.BLACK);
+    t.equal(d3Attack.attack.isDoubleThree, true, 'd3Attack is DOUBLE_THREE');
+    t.ok(
+      blockLiveFourAndRush.totalScore > d3Attack.totalScore,
+      'blocking opp forced-win four must strictly outrank non-forced-win DOUBLE_THREE'
+    );
   });
 })(globalThis);

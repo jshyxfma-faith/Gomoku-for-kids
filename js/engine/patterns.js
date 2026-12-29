@@ -434,15 +434,42 @@
     };
   }
 
+  var COMBINED_TIER_STEP = 10000000;
+
   function hasMajorThreat(info) {
     return info.hasFive || info.hasLiveFour || info.hasRushFour || info.hasLiveThree || info.hasJumpThree;
   }
 
+  function hasForcedWin(info) {
+    return info.hasLiveFour || info.isDoubleFour || info.isFourThree;
+  }
+
+  // Strictly separates tactical priority bands so compound attack+defense points
+  // can never outrank a higher-urgency tier, while keeping smooth intra-tier tiebreaking:
+  //   Tier 4: attack.hasFive
+  //   Tier 3: defense.hasFive
+  //   Tier 2: attack forced win (LIVE_FOUR / DOUBLE_FOUR / FOUR_THREE)
+  //   Tier 1: defense forced win (LIVE_FOUR / DOUBLE_FOUR / FOUR_THREE)
+  //   Tier 0: normal weighted sum
+  // Max weighted sum across all 4 axes is 4*1e6 + round(0.9*4*1e6) = 7.6e6 < COMBINED_TIER_STEP (1e7).
   function analyzePointCombined(board, r, c, playerColor) {
     var oppColor = opponent(playerColor);
     var attack = analyzePoint(board, r, c, playerColor);
     var defense = analyzePoint(board, r, c, oppColor);
-    var totalScore = attack.score + Math.round(defense.score * 0.9);
+    var weightedSum = attack.score + Math.round(defense.score * 0.9);
+    var tier = 0;
+
+    if (attack.hasFive) {
+      tier = 4;
+    } else if (defense.hasFive) {
+      tier = 3;
+    } else if (hasForcedWin(attack)) {
+      tier = 2;
+    } else if (hasForcedWin(defense)) {
+      tier = 1;
+    }
+
+    var totalScore = tier * COMBINED_TIER_STEP + weightedSum;
     var isComboAttackDefend = hasMajorThreat(attack) && hasMajorThreat(defense);
 
     return {
