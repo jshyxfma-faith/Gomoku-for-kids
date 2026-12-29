@@ -105,6 +105,10 @@
   <script src="../js/coach/explainer.js"></script>
   <script src="../js/coach/review.js"></script>
   <script src="../js/coach/puzzles.js"></script>
+  <script src="../js/engine/client.js"></script>
+  <script src="../js/ui/avatars.js"></script>
+  <script src="../js/ui/audio.js"></script>
+  <script src="../js/ui/storage.js"></script>
   <script src="./engine-tests.js"></script>
   <script>
     (function () {
@@ -118,44 +122,45 @@
         return;
       }
 
-      var summary = window.WuziqiTestHarness.runAll();
-      window.__TEST_RESULTS__ = {
-        passed: summary.passed,
-        failed: summary.failed,
-        total: summary.total,
-        failures: summary.failures
-      };
+      window.WuziqiTestHarness.runAllAsync(function (summary) {
+        window.__TEST_RESULTS__ = {
+          passed: summary.passed,
+          failed: summary.failed,
+          total: summary.total,
+          failures: summary.failures
+        };
 
-      summaryEl.className = 'summary ' + (summary.failed === 0 ? 'pass' : 'fail');
-      summaryEl.textContent = '总计 ' + summary.total + ' 项 · 通过 ' + summary.passed + ' 项 · 失败 ' + summary.failed + ' 项';
+        summaryEl.className = 'summary ' + (summary.failed === 0 ? 'pass' : 'fail');
+        summaryEl.textContent = '总计 ' + summary.total + ' 项 · 通过 ' + summary.passed + ' 项 · 失败 ' + summary.failed + ' 项';
 
-      for (var i = 0; i < summary.results.length; i++) {
-        var item = summary.results[i];
-        var tr = document.createElement('tr');
+        for (var i = 0; i < summary.results.length; i++) {
+          var item = summary.results[i];
+          var tr = document.createElement('tr');
 
-        var statusTd = document.createElement('td');
-        var badge = document.createElement('span');
-        badge.className = 'badge ' + (item.passed ? 'pass' : 'fail');
-        badge.textContent = item.passed ? 'PASS' : 'FAIL';
-        statusTd.appendChild(badge);
+          var statusTd = document.createElement('td');
+          var badge = document.createElement('span');
+          badge.className = 'badge ' + (item.passed ? 'pass' : 'fail');
+          badge.textContent = item.passed ? 'PASS' : 'FAIL';
+          statusTd.appendChild(badge);
 
-        var nameTd = document.createElement('td');
-        nameTd.textContent = item.name;
-        if (!item.passed && item.error) {
-          var errDiv = document.createElement('div');
-          errDiv.className = 'error-msg';
-          errDiv.textContent = item.error;
-          nameTd.appendChild(errDiv);
+          var nameTd = document.createElement('td');
+          nameTd.textContent = item.name;
+          if (!item.passed && item.error) {
+            var errDiv = document.createElement('div');
+            errDiv.className = 'error-msg';
+            errDiv.textContent = item.error;
+            nameTd.appendChild(errDiv);
+          }
+
+          var timeTd = document.createElement('td');
+          timeTd.textContent = item.durationMs + ' ms';
+
+          tr.appendChild(statusTd);
+          tr.appendChild(nameTd);
+          tr.appendChild(timeTd);
+          bodyEl.appendChild(tr);
         }
-
-        var timeTd = document.createElement('td');
-        timeTd.textContent = item.durationMs + ' ms';
-
-        tr.appendChild(statusTd);
-        tr.appendChild(nameTd);
-        tr.appendChild(timeTd);
-        bodyEl.appendChild(tr);
-      }
+      });
     })();
   </script>
 </body>

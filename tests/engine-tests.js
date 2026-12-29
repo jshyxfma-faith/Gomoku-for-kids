@@ -76,10 +76,86 @@
     };
   }
 
+  function runAllAsync(onComplete) {
+    var passed = 0;
+    var failed = 0;
+    var failures = [];
+    var results = [];
+    var idx = 0;
+
+    function next() {
+      if (idx >= tests.length) {
+        onComplete({
+          passed: passed,
+          failed: failed,
+          total: tests.length,
+          failures: failures,
+          results: results
+        });
+        return;
+      }
+
+      var entry = tests[idx++];
+      var start = Date.now();
+      var settled = false;
+      var timerId = null;
+
+      function finish(ok, err) {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null && typeof clearTimeout === 'function') {
+          clearTimeout(timerId);
+        }
+        if (ok) {
+          passed++;
+          results.push({
+            name: entry.name,
+            passed: true,
+            durationMs: Date.now() - start,
+            error: null
+          });
+        } else {
+          failed++;
+          var msg = err && err.message ? err.message : String(err);
+          failures.push({ name: entry.name, error: msg });
+          results.push({
+            name: entry.name,
+            passed: false,
+            durationMs: Date.now() - start,
+            error: msg
+          });
+        }
+        next();
+      }
+
+      try {
+        var ret = entry.fn(assert);
+        if (ret && typeof ret.then === 'function') {
+          if (typeof setTimeout === 'function') {
+            timerId = setTimeout(function () {
+              finish(false, new Error('Async test timed out after 5000ms'));
+            }, 5000);
+          }
+          ret.then(
+            function () { finish(true, null); },
+            function (err) { finish(false, err); }
+          );
+        } else {
+          finish(true, null);
+        }
+      } catch (err) {
+        finish(false, err);
+      }
+    }
+
+    next();
+  }
+
   root.WuziqiTestHarness = {
     register: register,
     assert: assert,
-    runAll: runAll
+    runAll: runAll,
+    runAllAsync: runAllAsync
   };
 
   // =========================================================
@@ -2161,5 +2237,372 @@
     var r53 = Puzzles.validateStep(Puzzles.getById('5-3'), 0, b53, 6, 6);
     t.ok(r53.highlights.jumpArcs.length >= 2, '5-3 highlights both jump arcs');
     t.ok(r53.highlights.forkBeams.length >= 2, '5-3 highlights both fork beams');
+  });
+
+  // =========================================================
+  // Task 6: Worker Bridge, Fallback Client, Avatars, Audio & Storage
+  // =========================================================
+
+  register('test_storage_persistence_and_private_mode_fallback', function (t) {
+    var Storage = root.Wuziqi && root.Wuziqi.Storage;
+    t.ok(Storage && typeof Storage.loadState === 'function', 'Wuziqi.Storage should exist');
+
+    var desc = Object.getOwnPropertyDescriptor(root, 'localStorage');
+    var backing = {};
+    var workingMock = {
+      getItem: function (k) {
+        return Object.prototype.hasOwnProperty.call(backing, k) ? backing[k] : null;
+      },
+      setItem: function (k, v) {
+        backing[k] = String(v);
+      },
+      removeItem: function (k) {
+        delete backing[k];
+      }
+    };
+
+    try {
+      Object.defineProperty(root, 'localStorage', {
+        configurable: true,
+        writable: true,
+        value: workingMock
+      });
+
+      var initState = Storage.loadState();
+      t.equal(Storage.isPersistent(), true, 'isPersistent true with working localStorage');
+      t.equal(initState.prefs.boardSize, 15, 'default boardSize 15');
+      t.equal(initState.prefs.soundOn, true, 'default soundOn true');
+      t.equal(initState.prefs.voiceOn, false, 'default voiceOn false');
+      t.equal(initState.prefs.coachLevel, 'moderate', 'default coachLevel moderate');
+
+      Storage.savePrefs({ voiceOn: true, boardSize: 13 });
+      Storage.recordPuzzleSolve('1-1', 2);
+      Storage.recordPuzzleSolve('1-1', 3);
+      Storage.recordPuzzleSolve('1-1', 1); // should keep highest star count (3)
+      Storage.incrementSkill('jumpLayout');
+      Storage.incrementSkill('jumpLayout');
+      Storage.recordAIResult(2, 'win');
+      Storage.recordAIResult(2, 'loss');
+      Storage.recordAIResult(2, 'draw');
+
+      var reloaded = Storage.loadState();
+      t.equal(reloaded.prefs.voiceOn, true, 'saved voiceOn persisted');
+      t.equal(reloaded.prefs.boardSize, 13, 'saved boardSize persisted');
+      t.deepEqual(reloaded.puzzles['1-1'], { solved: true, stars: 3 }, 'keeps highest puzzle stars');
+      t.equal(reloaded.skills.jumpLayout, 2, 'skill count persisted');
+      t.deepEqual(reloaded.aiStats[2], { wins: 1, losses: 1, draws: 1 }, 'aiStats persisted');
+
+      // Mutating snapshot must not mutate persisted data
+      reloaded.skills.jumpLayout = 999;
+      t.equal(Storage.loadState().skills.jumpLayout, 2, 'loadState returns cloned snapshot');
+
+      Storage.resetProgress();
+      var afterReset = Storage.loadState();
+      t.deepEqual(afterReset.puzzles, {}, 'resetProgress clears puzzles');
+      t.equal(afterReset.skills.jumpLayout, 0, 'resetProgress clears skills');
+      t.deepEqual(afterReset.aiStats[2], { wins: 0, losses: 0, draws: 0 }, 'resetProgress clears aiStats');
+      t.equal(afterReset.prefs.voiceOn, true, 'resetProgress preserves prefs');
+
+      // Private mode / QuotaExceededError / SecurityError fallback
+      var throwingMock = {
+        getItem: function () {
+          var err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        },
+        setItem: function () {
+          var err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        },
+        removeItem: function () {
+          var err = new Error('SecurityError');
+          err.name = 'SecurityError';
+          throw err;
+        }
+      };
+
+      Object.defineProperty(root, 'localStorage', {
+        configurable: true,
+        writable: true,
+        value: throwingMock
+      });
+
+      Storage.savePrefs({ soundOn: false });
+      Storage.recordPuzzleSolve('2-1', 3);
+      Storage.incrementSkill('globalVision');
+      Storage.recordAIResult(4, 'win');
+
+      t.equal(Storage.isPersistent(), false, 'isPersistent false when localStorage throws');
+      var memState = Storage.loadState();
+      t.equal(memState.prefs.soundOn, false, 'in-memory fallback retains prefs');
+      t.deepEqual(memState.puzzles['2-1'], { solved: true, stars: 3 }, 'in-memory fallback retains puzzles');
+      t.equal(memState.skills.globalVision, 1, 'in-memory fallback retains skills');
+      t.equal(memState.aiStats[4].wins, 1, 'in-memory fallback retains aiStats');
+    } finally {
+      if (desc) {
+        Object.defineProperty(root, 'localStorage', desc);
+      } else {
+        delete root.localStorage;
+      }
+    }
+  });
+
+  register('test_client_stale_request_cancellation', function (t) {
+    var Client = root.Wuziqi && root.Wuziqi.EngineClient;
+    var Board = root.Wuziqi.Board;
+    var C = root.Wuziqi.Constants;
+    t.ok(Client && typeof Client.init === 'function', 'Wuziqi.EngineClient should exist');
+
+    var initInfo = Client.init();
+    t.equal(initInfo.usingWorker, false, 'CLI/file mode uses fallback client');
+    t.equal(Client.isUsingWorker(), false, 'isUsingWorker returns false');
+
+    var board = new Board(15);
+    board.place(7, 7, C.BLACK);
+    board.place(7, 8, C.WHITE);
+    board.place(8, 7, C.BLACK);
+    board.place(6, 7, C.WHITE);
+    board.place(8, 8, C.BLACK);
+
+    var serialized = board.serialize();
+    var pCancelled = Client.computeAIMove(serialized, C.WHITE, 4, { deterministic: true });
+    var genAfterCancel = Client.cancelPending();
+    t.ok(typeof genAfterCancel === 'number' && genAfterCancel >= 1, 'cancelPending increments generation');
+
+    return pCancelled.then(function (cancelledRes) {
+      t.equal(cancelledRes, null, 'superseded computeAIMove resolves cleanly to null');
+
+      // Test mid-review cancellation inside onProgress
+      var moves = [
+        [7, 7, C.BLACK],
+        [7, 8, C.WHITE],
+        [8, 7, C.BLACK],
+        [6, 7, C.WHITE],
+        [8, 8, C.BLACK],
+        [6, 8, C.WHITE]
+      ];
+      var progressCalls = 0;
+      var revCancelled = Client.reviewGame(moves, 15, { sideFilter: 'black' }, function () {
+        progressCalls++;
+        if (progressCalls === 1) {
+          Client.cancelPending();
+        }
+      });
+
+      return revCancelled.then(function (revRes) {
+        t.equal(revRes, null, 'mid-flight cancelled reviewGame resolves cleanly to null');
+        t.equal(progressCalls, 1, 'reviewGame stops iterating immediately after cancelPending');
+
+        // Normal non-cancelled round-trip checks
+        return Client.computeAIMove(serialized, C.WHITE, 2, { deterministic: true }).then(function (aiRes) {
+          t.ok(aiRes && typeof aiRes.row === 'number' && typeof aiRes.col === 'number', 'normal computeAIMove resolves valid move');
+          return Client.analyzeCoachMove(serialized, { row: 5, col: 5 }, C.WHITE).then(function (coachRes) {
+            t.ok(coachRes && coachRes.analysis && typeof coachRes.analysis.shouldCoach === 'boolean', 'analyzeCoachMove returns { analysis, advice, praise }');
+            return Client.scanGlobal(serialized, C.WHITE).then(function (scanRes) {
+              t.ok(scanRes && Array.isArray(scanRes.dangerPoints) && Array.isArray(scanRes.goodPoints), 'scanGlobal returns dangerPoints & goodPoints');
+            });
+          });
+        });
+      });
+    });
+  });
+
+  register('test_client_worker_bridge_and_error_fallback', function (t) {
+    var Client = root.Wuziqi.EngineClient;
+    var Board = root.Wuziqi.Board;
+    var C = root.Wuziqi.Constants;
+
+    var workerDesc = Object.getOwnPropertyDescriptor(root, 'Worker');
+    var locDesc = Object.getOwnPropertyDescriptor(root, 'location');
+    var instances = [];
+
+    function MockWorker(scriptUrl) {
+      this.scriptUrl = scriptUrl;
+      this.onmessage = null;
+      this.onerror = null;
+      this.terminated = false;
+      this.posted = [];
+      instances.push(this);
+    }
+    MockWorker.prototype.postMessage = function (msg) {
+      this.posted.push(msg);
+    };
+    MockWorker.prototype.terminate = function () {
+      this.terminated = true;
+    };
+
+    function restoreEnv() {
+      if (workerDesc) Object.defineProperty(root, 'Worker', workerDesc);
+      else delete root.Worker;
+      if (locDesc) Object.defineProperty(root, 'location', locDesc);
+      else delete root.location;
+      Client.init();
+    }
+
+    try {
+      Object.defineProperty(root, 'Worker', { configurable: true, writable: true, value: MockWorker });
+      Object.defineProperty(root, 'location', { configurable: true, writable: true, value: { protocol: 'http:' } });
+
+      var res = Client.init();
+      t.equal(res.usingWorker, true, 'http: origin enables Worker mode');
+      t.equal(Client.isUsingWorker(), true, 'isUsingWorker returns true');
+      t.equal(instances.length, 1, 'created 1 Worker');
+      t.equal(instances[0].scriptUrl, './js/engine/worker.js', 'worker uses relative path');
+
+      var b = new Board(15);
+      b.place(7, 7, C.BLACK);
+      var ser = b.serialize();
+
+      // 1. Cancelled Worker request must resolve null and ignore late Worker reply
+      var pSuperseded = Client.computeAIMove(ser, C.WHITE, 2, { deterministic: true });
+      var msg1 = instances[0].posted[0];
+      t.equal(msg1.type, 'ai', 'worker received ai message');
+      Client.cancelPending();
+      t.equal(instances[0].posted[1].type, 'cancel', 'worker received cancel signal');
+
+      // Simulate late worker reply arriving after cancelPending
+      instances[0].onmessage({ data: { id: msg1.id, ok: true, result: { row: 0, col: 0 } } });
+
+      return pSuperseded.then(function (supRes) {
+        t.equal(supRes, null, 'late Worker reply discarded cleanly and superseded promise resolves null');
+
+        // 2. Worker review_progress + final result
+        var ratios = [];
+        var pRev = Client.reviewGame([[7, 7, C.BLACK], [7, 8, C.WHITE]], 15, {}, function (r) {
+          ratios.push(r);
+        });
+        var revMsg = instances[0].posted[2];
+        t.equal(revMsg.type, 'review', 'worker received review message');
+        instances[0].onmessage({ data: { id: revMsg.id, type: 'review_progress', ratio: 0.5 } });
+        instances[0].onmessage({ data: { id: revMsg.id, type: 'review_progress', ratio: 1 } });
+        instances[0].onmessage({ data: { id: revMsg.id, ok: true, result: { turningPoints: [], summaryText: 'ok' } } });
+
+        return pRev.then(function (revOut) {
+          t.deepEqual(ratios, [0.5, 1], 'review_progress forwarded to onProgress');
+          t.equal(revOut.summaryText, 'ok', 'worker review result resolved');
+
+          // 3. Worker onerror switches cleanly to fallback and completes pending request
+          var pFallback = Client.scanGlobal(ser, C.WHITE);
+          instances[0].onerror(new Error('Worker crashed'));
+          t.equal(Client.isUsingWorker(), false, 'onerror switches to fallback mode');
+          t.equal(instances[0].terminated, true, 'onerror terminates failed worker');
+
+          return pFallback.then(function (scanOut) {
+            t.ok(scanOut && Array.isArray(scanOut.dangerPoints) && Array.isArray(scanOut.goodPoints), 'in-flight request reroutes cleanly to fallback on worker.onerror');
+            restoreEnv();
+          });
+        });
+      }).catch(function (err) {
+        restoreEnv();
+        throw err;
+      });
+    } catch (err) {
+      restoreEnv();
+      throw err;
+    }
+  });
+
+  register('test_avatars_all_7_valid_svg', function (t) {
+    var Avatars = root.Wuziqi && root.Wuziqi.Avatars;
+    t.ok(Avatars && typeof Avatars.getSVG === 'function', 'Wuziqi.Avatars.getSVG should exist');
+
+    var ids = ['coach', 'bear', 'fox', 'panda', 'owl', 'kid', 'parent'];
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var svg = Avatars.getSVG(id);
+      t.equal(typeof svg, 'string', id + ' returns string');
+      t.ok(svg.indexOf('<svg') === 0, id + ' starts with <svg');
+      t.ok(svg.lastIndexOf('</svg>') === svg.length - 6, id + ' ends with </svg>');
+      t.ok(svg.indexOf('viewBox="0 0 80 80"') !== -1, id + ' has 80x80 viewBox');
+      t.equal(svg.indexOf('http://'), -1, id + ' contains zero http:// URLs');
+      t.equal(svg.indexOf('https://'), -1, id + ' contains zero https:// URLs');
+    }
+
+    var fallbackSvg = Avatars.getSVG('unknown-avatar');
+    t.ok(typeof fallbackSvg === 'string' && fallbackSvg.indexOf('<svg') === 0, 'unknown avatar falls back safely');
+  });
+
+  register('test_audio_safely_handles_missing_and_locked_context', function (t) {
+    var Audio = root.Wuziqi && root.Wuziqi.Audio;
+    t.ok(Audio && typeof Audio.playStone === 'function', 'Wuziqi.Audio should exist');
+
+    // Should never throw when AudioContext & speechSynthesis are missing
+    Audio.setSoundEnabled(true);
+    Audio.setVoiceEnabled(true);
+    Audio.playStone();
+    Audio.playHint();
+    Audio.playWarning();
+    Audio.playPraise();
+    Audio.playWin();
+    Audio.playLose();
+    Audio.speak('你好小棋手');
+    Audio.stopSpeech();
+    t.equal(Audio.hasSpeechSupport(), false, 'hasSpeechSupport false when speechSynthesis missing');
+
+    // Test locked iPad Safari AudioContext throwing on resume()
+    var acDesc = Object.getOwnPropertyDescriptor(root, 'AudioContext');
+    var ssDesc = Object.getOwnPropertyDescriptor(root, 'speechSynthesis');
+    var utDesc = Object.getOwnPropertyDescriptor(root, 'SpeechSynthesisUtterance');
+    try {
+      Object.defineProperty(root, 'AudioContext', {
+        configurable: true,
+        writable: true,
+        value: function () {
+          this.state = 'suspended';
+          this.currentTime = 0;
+          this.destination = {};
+          this.resume = function () {
+            throw new Error('NotAllowedError');
+          };
+          this.createOscillator = function () {
+            throw new Error('Locked');
+          };
+        }
+      });
+
+      Audio.playStone();
+      Audio.playPraise();
+
+      var spoken = [];
+      var cancelled = 0;
+      Object.defineProperty(root, 'SpeechSynthesisUtterance', {
+        configurable: true,
+        writable: true,
+        value: function (text) {
+          this.text = text;
+          this.lang = '';
+          this.rate = 1;
+          this.pitch = 1;
+          this.voice = null;
+        }
+      });
+      Object.defineProperty(root, 'speechSynthesis', {
+        configurable: true,
+        writable: true,
+        value: {
+          cancel: function () { cancelled++; },
+          getVoices: function () { return [{ lang: 'zh-CN', name: 'Ting-Ting' }]; },
+          speak: function (u) { spoken.push(u); }
+        }
+      });
+
+      t.equal(Audio.hasSpeechSupport(), true, 'hasSpeechSupport true when mocked');
+      Audio.setVoiceEnabled(true);
+      Audio.speak('注意这里！');
+      t.equal(cancelled, 1, 'speak cancels previous utterance');
+      t.equal(spoken.length, 1, 'speak dispatches utterance');
+      t.equal(spoken[0].lang, 'zh-CN', 'utterance lang zh-CN');
+      t.equal(spoken[0].rate, 0.95, 'utterance rate 0.95');
+      Audio.setVoiceEnabled(false);
+      t.equal(cancelled, 2, 'disabling voice cancels active speech');
+    } finally {
+      if (acDesc) Object.defineProperty(root, 'AudioContext', acDesc);
+      else delete root.AudioContext;
+      if (ssDesc) Object.defineProperty(root, 'speechSynthesis', ssDesc);
+      else delete root.speechSynthesis;
+      if (utDesc) Object.defineProperty(root, 'SpeechSynthesisUtterance', utDesc);
+      else delete root.SpeechSynthesisUtterance;
+    }
   });
 })(globalThis);
