@@ -12,6 +12,9 @@
     if (typeof AudioCtor !== 'function') {
       return null;
     }
+    if (audioCtx && audioCtx.state === 'closed') {
+      audioCtx = null;
+    }
     if (!audioCtx) {
       audioCtx = new AudioCtor();
     }
@@ -180,6 +183,10 @@
     }
   }
 
+  function _resetForTest() {
+    audioCtx = null;
+  }
+
   Wuziqi.Audio = {
     playStone: playStone,
     playHint: playHint,
@@ -193,6 +200,7 @@
     setSoundEnabled: setSoundEnabled,
     setVoiceEnabled: setVoiceEnabled,
     isSoundEnabled: function () { return soundEnabled; },
-    isVoiceEnabled: function () { return voiceEnabled; }
+    isVoiceEnabled: function () { return voiceEnabled; },
+    _resetForTest: _resetForTest
   };
 })(globalThis);

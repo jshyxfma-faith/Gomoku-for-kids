@@ -67,7 +67,7 @@
       case 'ATTACK_DEFEND_COMBO':
         return {
           title: '一石二鸟的好位置！',
-          body: '同样是防守，下在 ' + bestLabel + ' 不光挡住对手，还能顺便连自己！',
+          body: '这里能一石二鸟！下在 ' + bestLabel + ' 不光挡住对手，还能顺便连上自己的棋！',
           speechText: '这里能一石二鸟！下在 ' + bestLabel + ' 不光挡住了对手，还顺便连上了自己的棋！'
         };
       case 'BETTER_GLOBAL_SPOT':

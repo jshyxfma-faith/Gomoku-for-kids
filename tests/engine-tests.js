@@ -2462,6 +2462,7 @@
     };
 
     function restoreEnv() {
+      Client.init({ forceFallback: true });
       if (workerDesc) Object.defineProperty(root, 'Worker', workerDesc);
       else delete root.Worker;
       if (canOverrideLoc) {
@@ -2472,6 +2473,7 @@
     }
 
     try {
+      Client.init({ forceFallback: true });
       Object.defineProperty(root, 'Worker', { configurable: true, writable: true, value: MockWorker });
       if (canOverrideLoc) {
         Object.defineProperty(root, 'location', { configurable: true, writable: true, value: { protocol: 'http:' } });
@@ -2482,7 +2484,16 @@
       t.equal(res.usingWorker, true, 'http: origin (or mocked test) enables Worker mode');
       t.equal(Client.isUsingWorker(), true, 'isUsingWorker returns true');
       t.equal(instances.length, 1, 'created 1 Worker');
-      t.equal(instances[0].scriptUrl, './js/engine/worker.js', 'worker uses relative path');
+      var wUrl = instances[0].scriptUrl;
+      t.ok(
+        typeof wUrl === 'string' &&
+        (wUrl.indexOf('./') === 0 || wUrl.indexOf('../') === 0) &&
+        wUrl.indexOf('http://') === -1 &&
+        wUrl.indexOf('https://') === -1 &&
+        wUrl.indexOf('/') !== 0 &&
+        wUrl.slice(-'js/engine/worker.js'.length) === 'js/engine/worker.js',
+        'worker uses relative path ending with js/engine/worker.js (got ' + wUrl + ')'
+      );
 
       var b = new Board(15);
       b.place(7, 7, C.BLACK);
@@ -2578,64 +2589,109 @@
     var Audio = root.Wuziqi && root.Wuziqi.Audio;
     t.ok(Audio && typeof Audio.playStone === 'function', 'Wuziqi.Audio should exist');
 
-    // Should never throw when AudioContext & speechSynthesis are missing
-    Audio.setSoundEnabled(true);
-    Audio.setVoiceEnabled(true);
-    Audio.playStone();
-    Audio.playHint();
-    Audio.playWarning();
-    Audio.playPraise();
-    Audio.playWin();
-    Audio.playLose();
-    Audio.speak('你好小棋手');
-    Audio.stopSpeech();
-    t.equal(Audio.hasSpeechSupport(), false, 'hasSpeechSupport false when speechSynthesis missing');
+    var keys = ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance'];
+    var savedDescs = {};
+    for (var i = 0; i < keys.length; i++) {
+      savedDescs[keys[i]] = Object.getOwnPropertyDescriptor(root, keys[i]);
+    }
 
-    // Test locked iPad Safari AudioContext throwing on resume()
-    var acDesc = Object.getOwnPropertyDescriptor(root, 'AudioContext');
-    var ssDesc = Object.getOwnPropertyDescriptor(root, 'speechSynthesis');
-    var utDesc = Object.getOwnPropertyDescriptor(root, 'SpeechSynthesisUtterance');
+    function setGlobal(name, val) {
+      var d = savedDescs[name];
+      if (!d || d.configurable) {
+        Object.defineProperty(root, name, { configurable: true, writable: true, value: val });
+      }
+    }
+
+    function resetCtxCache() {
+      if (typeof Audio._resetForTest === 'function') {
+        Audio._resetForTest();
+      }
+    }
+
     try {
-      Object.defineProperty(root, 'AudioContext', {
-        configurable: true,
-        writable: true,
-        value: function () {
-          this.state = 'suspended';
-          this.currentTime = 0;
-          this.destination = {};
-          this.resume = function () {
-            throw new Error('NotAllowedError');
-          };
-          this.createOscillator = function () {
-            throw new Error('Locked');
-          };
-        }
+      // 1. Missing API branch: stub all audio/speech globals to undefined BEFORE calling Audio
+      setGlobal('AudioContext', undefined);
+      setGlobal('webkitAudioContext', undefined);
+      setGlobal('speechSynthesis', undefined);
+      setGlobal('SpeechSynthesisUtterance', undefined);
+      resetCtxCache();
+
+      Audio.setSoundEnabled(true);
+      Audio.setVoiceEnabled(true);
+      Audio.playStone();
+      Audio.playHint();
+      Audio.playWarning();
+      Audio.playPraise();
+      Audio.playWin();
+      Audio.playLose();
+      Audio.speak('你好小棋手');
+      Audio.stopSpeech();
+      t.equal(Audio.hasSpeechSupport(), false, 'hasSpeechSupport false when speechSynthesis missing');
+
+      // 2a. Locked iPad Safari AudioContext throwing synchronously on resume() and createOscillator()
+      resetCtxCache();
+      var lockedCalls = 0;
+      var resumeThrowCalls = 0;
+      setGlobal('AudioContext', function () {
+        lockedCalls++;
+        this.state = 'suspended';
+        this.currentTime = 0;
+        this.destination = {};
+        this.resume = function () {
+          resumeThrowCalls++;
+          throw new Error('NotAllowedError');
+        };
+        this.createOscillator = function () {
+          throw new Error('Locked');
+        };
       });
 
       Audio.playStone();
       Audio.playPraise();
+      t.equal(lockedCalls, 1, 'locked throwing AudioContext mock was constructed');
+      t.ok(resumeThrowCalls >= 1, 'locked throwing AudioContext resume() was invoked');
 
+      // 2b. Locked AudioContext where resume() returns a rejected Promise
+      resetCtxCache();
+      var rejectedCalls = 0;
+      var catchAttached = 0;
+      setGlobal('AudioContext', function () {
+        this.state = 'suspended';
+        this.currentTime = 0;
+        this.destination = {};
+        this.resume = function () {
+          rejectedCalls++;
+          var p = Promise.reject(new Error('NotAllowedError'));
+          return {
+            catch: function (cb) {
+              catchAttached++;
+              return p.catch(cb);
+            }
+          };
+        };
+        this.createOscillator = function () {
+          throw new Error('Locked');
+        };
+      });
+
+      Audio.playStone();
+      t.equal(rejectedCalls, 1, 'rejected-resume AudioContext resume() was invoked');
+      t.equal(catchAttached, 1, 'rejected resume() Promise attaches catch handler');
+
+      // 3. Mocked Web Speech API
       var spoken = [];
       var cancelled = 0;
-      Object.defineProperty(root, 'SpeechSynthesisUtterance', {
-        configurable: true,
-        writable: true,
-        value: function (text) {
-          this.text = text;
-          this.lang = '';
-          this.rate = 1;
-          this.pitch = 1;
-          this.voice = null;
-        }
+      setGlobal('SpeechSynthesisUtterance', function (text) {
+        this.text = text;
+        this.lang = '';
+        this.rate = 1;
+        this.pitch = 1;
+        this.voice = null;
       });
-      Object.defineProperty(root, 'speechSynthesis', {
-        configurable: true,
-        writable: true,
-        value: {
-          cancel: function () { cancelled++; },
-          getVoices: function () { return [{ lang: 'zh-CN', name: 'Ting-Ting' }]; },
-          speak: function (u) { spoken.push(u); }
-        }
+      setGlobal('speechSynthesis', {
+        cancel: function () { cancelled++; },
+        getVoices: function () { return [{ lang: 'zh-CN', name: 'Ting-Ting' }]; },
+        speak: function (u) { spoken.push(u); }
       });
 
       t.equal(Audio.hasSpeechSupport(), true, 'hasSpeechSupport true when mocked');
@@ -2648,12 +2704,19 @@
       Audio.setVoiceEnabled(false);
       t.equal(cancelled, 2, 'disabling voice cancels active speech');
     } finally {
-      if (acDesc) Object.defineProperty(root, 'AudioContext', acDesc);
-      else delete root.AudioContext;
-      if (ssDesc) Object.defineProperty(root, 'speechSynthesis', ssDesc);
-      else delete root.speechSynthesis;
-      if (utDesc) Object.defineProperty(root, 'SpeechSynthesisUtterance', utDesc);
-      else delete root.SpeechSynthesisUtterance;
+      for (var k = 0; k < keys.length; k++) {
+        var name = keys[k];
+        var desc = savedDescs[name];
+        if (desc) {
+          if (desc.configurable) {
+            Object.defineProperty(root, name, desc);
+          }
+        } else {
+          delete root[name];
+        }
+      }
+      resetCtxCache();
+      Audio.setVoiceEnabled(false);
     }
   });
 })(globalThis);

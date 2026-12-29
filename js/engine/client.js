@@ -3,6 +3,17 @@
 (function (root) {
   var Wuziqi = root.Wuziqi = root.Wuziqi || {};
 
+  var DEFAULT_WORKER_URL = (function () {
+    var fallback = './js/engine/worker.js';
+    if (typeof document !== 'undefined' && document.currentScript && typeof document.currentScript.getAttribute === 'function') {
+      var src = document.currentScript.getAttribute('src') || '';
+      if (/(^|\/)client\.js(\?.*)?$/.test(src)) {
+        return src.replace(/client\.js(\?.*)?$/, 'worker.js');
+      }
+    }
+    return fallback;
+  })();
+
   var worker = null;
   var initialized = false;
   var usingWorker = false;
@@ -186,7 +197,8 @@
     worker = null;
 
     try {
-      worker = new root.Worker('./js/engine/worker.js');
+      var workerUrl = (opts && typeof opts.workerUrl === 'string' && opts.workerUrl) ? opts.workerUrl : DEFAULT_WORKER_URL;
+      worker = new root.Worker(workerUrl);
       worker.onmessage = handleWorkerMessage;
       worker.onerror = handleWorkerError;
       usingWorker = true;

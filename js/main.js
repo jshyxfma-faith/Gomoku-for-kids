@@ -1389,6 +1389,8 @@
     hideCoachCard();
     if (state.view === 'parent-child' && state.familyHeatmapOn && !state.gameOver) {
       refreshFamilyHeatmap();
+    } else if (state.gameOver && state.winLine && boardView) {
+      boardView.setOverlays({ winLine: state.winLine });
     } else if (boardView) {
       boardView.clearOverlays();
     }
@@ -1519,7 +1521,9 @@
     AudioFX.playStone();
     boardView.setOverlays(res.highlights || {});
     showPuzzleFeedback(res.message, true, false);
-    AudioFX.playPraise();
+    if (!res.isFinalStep) {
+      AudioFX.playPraise();
+    }
 
     if (res.isFinalStep) {
       state.puzzleSolvedThisRun = true;
@@ -1664,7 +1668,7 @@
 
       renderTurningPointChips();
       if (data.turningPoints && data.turningPoints.length > 0) {
-        jumpToReviewStep(data.turningPoints[0].moveIndex);
+        jumpToReviewStep(data.turningPoints[0].moveIndex + 1);
       } else {
         renderReviewBoardAt(state.reviewStep, true);
       }
@@ -1691,7 +1695,7 @@
     var html = [];
     for (var i = 0; i < list.length; i++) {
       var tp = list[i];
-      var active = state.reviewStep === tp.moveIndex;
+      var active = state.reviewStep === tp.moveIndex + 1;
       html.push(
         '<button type="button" class="turning-chip' + (active ? ' is-active' : '') + '" data-tp-index="' + i + '">' +
           '第 ' + (tp.moveIndex + 1) + ' 手 · ' + (tp.badgeEmoji || '💡') + ' ' + escapeHtml(tp.skillName || tp.title) +
@@ -1704,7 +1708,7 @@
   function findTurningPointAt(step) {
     var list = (state.reviewData && state.reviewData.turningPoints) || [];
     for (var i = 0; i < list.length; i++) {
-      if (list[i].moveIndex === step) return list[i];
+      if (list[i].moveIndex + 1 === step) return list[i];
     }
     return null;
   }
@@ -1796,8 +1800,17 @@
     if (!state.reviewOrigin) return;
     var o = state.reviewOrigin;
     var cut = state.reviewStep;
-    if (cut >= o.moves.length && (o.winner || o.isDraw)) {
+    var tp = findTurningPointAt(state.reviewStep);
+    if (tp) {
+      cut = tp.moveIndex;
+    } else if (cut >= o.moves.length && (o.winner || o.isDraw)) {
       cut = Math.max(0, o.moves.length - 1);
+      if (o.mode !== 'parent-child') {
+        var turnAtCut = (cut % 2 === 0) ? BLACK : WHITE;
+        if (turnAtCut !== o.playerColor && cut > 0) {
+          cut -= 1;
+        }
+      }
     }
     var branchBoard = Board.fromMoves(o.size, o.moves.slice(0, cut));
     startMatch(o.mode, {
@@ -2134,7 +2147,7 @@
       state.familyHeatmapOn = !!this.checked;
       if (state.familyHeatmapOn) {
         refreshFamilyHeatmap();
-      } else if (!state.pendingPcCoach && !state.gameOver && boardView) {
+      } else if (!state.pendingPcCoach && !state.gameOver && (!dom.coachCard || dom.coachCard.hidden) && boardView) {
         boardView.clearOverlays();
       }
     });
@@ -2173,7 +2186,7 @@
       if (!btn || !state.reviewData) return;
       var idx = parseInt(btn.getAttribute('data-tp-index'), 10);
       var tp = state.reviewData.turningPoints[idx];
-      if (tp) jumpToReviewStep(tp.moveIndex);
+      if (tp) jumpToReviewStep(tp.moveIndex + 1);
     });
     dom.reviewFilterPills.addEventListener('click', function (e) {
       var btn = e.target.closest('button[data-side]');
