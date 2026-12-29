@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>小棋童五子棋道馆</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" class="brand-btn" id="btn-home" aria-label="返回道馆首页">
+        <span class="brand-logo" aria-hidden="true">🦉</span>
+        <span>
+          <span class="brand-title">小棋童五子棋道馆</span>
+          <span class="brand-sub">五招变高手 · 纯离线快乐对弈</span>
+        </span>
+      </button>
+    </div>
+
+    <nav class="mode-tabs" role="tablist" aria-label="模式切换">
+      <button type="button" class="mode-tab" role="tab" aria-selected="false" data-nav="training">🎓 训练</button>
+      <button type="button" class="mode-tab" role="tab" aria-selected="false" data-nav="parent-child">👨‍👩‍👧 亲子</button>
+      <button type="button" class="mode-tab" role="tab" aria-selected="false" data-nav="vs-ai">🤖 人机</button>
+    </nav>
+
+    <div class="topbar-right">
+      <button type="button" class="icon-btn" id="btn-sound" aria-label="音效开关" title="音效开关">🔊</button>
+      <button type="button" class="icon-btn" id="btn-voice" aria-label="语音朗读开关" title="语音朗读开关" hidden>🗣️</button>
+      <button type="button" class="icon-btn" id="btn-badges" aria-label="打开勋章馆" title="勋章馆">
+        🏅
+        <span class="badge-dot" id="badge-dot" hidden></span>
+      </button>
+      <button type="button" class="icon-btn" id="btn-settings" aria-label="打开设置" title="设置">⚙️</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================================================================
+         Home Lobby View
+         ================================================================ -->
+    <section class="home-view" id="view-home" aria-label="道馆大厅">
+      <div class="hero-banner">
+        <div class="hero-copy">
+          <h1 class="hero-title">欢迎来到小棋童五子棋道馆！</h1>
+          <p class="hero-subtitle">专为 7～8 岁小棋手打造的趣味五子棋教室：先用五招微闯关打好基本功，再陪爸爸妈妈切磋，或挑战 4 位道馆机器人！</p>
+        </div>
+        <div class="coach-welcome">
+          <div class="hero-avatar" id="home-coach-avatar" aria-hidden="true"></div>
+          <div>
+            <strong>猫头鹰教练说：</strong>
+            <div style="font-size:13px;color:var(--ink-secondary);margin-top:2px;">“落子前先扫一眼全盘，记住神奇跳一步，你也能变成小高手！”</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="skills-strip">
+        <div class="skills-title">我的五招成长勋章</div>
+        <div class="skills-strip-list" id="home-skills-strip"></div>
+      </div>
+
+      <div class="mode-cards">
+        <article class="mode-card mode-card--training">
+          <div class="mode-card-header">
+            <span class="mode-card-icon" aria-hidden="true">🎓</span>
+            <div>
+              <h2>训练模式</h2>
+            </div>
+          </div>
+          <p class="mode-card-desc">边下边学最轻松！实战时教练只在关键一步温柔提醒，还有 5 章共 15 道循序渐进的五招微闯关。</p>
+          <div class="mode-card-actions">
+            <button type="button" class="btn btn-primary" id="btn-enter-training-play">🎮 实战陪练</button>
+            <button type="button" class="btn btn-secondary" id="btn-enter-puzzles">🧩 五招微闯关（0/15 关）</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-card--family">
+          <div class="mode-card-header">
+            <span class="mode-card-icon" aria-hidden="true">👨‍👩‍👧</span>
+            <div>
+              <h2>亲子对战</h2>
+            </div>
+          </div>
+          <p class="mode-card-desc">同一台电脑或 iPad 同屏轮流下棋！对弈过程不打扰，需要时点开「家长教学工具」看热区和一步点评。</p>
+          <div class="mode-card-actions">
+            <button type="button" class="btn btn-primary" id="btn-enter-family">开始亲子对弈</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-card--ai">
+          <div class="mode-card-header">
+            <span class="mode-card-icon" aria-hidden="true">🤖</span>
+            <div>
+              <h2>人机对战</h2>
+            </div>
+          </div>
+          <p class="mode-card-desc">从迷糊小熊到大师猫头鹰，4 位道馆伙伴等你来挑战！纯享正式对局，自动记录你的胜负战绩。</p>
+          <div class="bot-preview-row" id="home-bot-preview"></div>
+          <div class="mode-card-actions">
+            <button type="button" class="btn btn-primary" id="btn-enter-ai">挑战机器人</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         Shared Play Workspace View
+         (Training Play / Micro-Puzzles / Parent-Child / VS AI / Review)
+         ================================================================ -->
+    <section class="play-view" id="view-play" hidden aria-label="对弈工作区">
+      <div class="board-column">
+        <div class="board-status-strip">
+          <span id="status-mode-label">🎓 实战陪练 · 15×15</span>
+          <span id="status-turn-badge">黑方回合 · 第 1 手</span>
+        </div>
+
+        <div class="board-frame">
+          <canvas id="board-canvas" class="board-canvas" aria-label="五子棋棋盘"></canvas>
+        </div>
+
+        <div class="touch-confirm-bar" id="touch-confirm-bar" hidden>
+          <button type="button" class="confirm-btn" id="btn-confirm-move">✅ 确认落子 (H8)</button>
+          <button type="button" class="cancel-preview-btn" id="btn-cancel-preview">取消</button>
+        </div>
+      </div>
+
+      <aside class="side-panel">
+        <!-- Training Sub-mode Switcher -->
+        <div class="panel-card" id="card-training-switch" hidden>
+          <div class="segmented-control" role="tablist" aria-label="训练内容切换">
+            <button type="button" class="segmented-btn" id="tab-training-play" role="tab" aria-selected="true">🎮 实战陪练</button>
+            <button type="button" class="segmented-btn" id="tab-training-puzzles" role="tab" aria-selected="false">🧩 五招微闯关</button>
+          </div>
+        </div>
+
+        <!-- Players Card -->
+        <div class="panel-card" id="card-players">
+          <div class="player-card" id="player-card-black">
+            <div class="player-avatar" id="player-avatar-black" aria-hidden="true"></div>
+            <div class="player-meta">
+              <div class="player-name"><span class="stone-dot stone-dot--black"></span><span id="player-name-black">小棋手</span></div>
+              <div class="player-role" id="player-role-black">黑方 · 先手</div>
+            </div>
+            <span class="turn-indicator" id="turn-ind-black" hidden></span>
+          </div>
+
+          <div class="player-card" id="player-card-white">
+            <div class="player-avatar" id="player-avatar-white" aria-hidden="true"></div>
+            <div class="player-meta">
+              <div class="player-name"><span class="stone-dot stone-dot--white"></span><span id="player-name-white">机灵小狐</span></div>
+              <div class="player-role" id="player-role-white">白方 · 后手</div>
+            </div>
+            <span class="turn-indicator" id="turn-ind-white" hidden></span>
+          </div>
+        </div>
+
+        <!-- Inline Result Banner (shown after closing result modal or admiring board) -->
+        <div class="result-banner" id="inline-result-banner" hidden>
+          <div class="result-avatar" id="inline-result-avatar" aria-hidden="true"></div>
+          <div style="min-width:0;flex:1;">
+            <p class="result-title" id="inline-result-title">比赛结束啦！</p>
+            <p class="result-subtitle" id="inline-result-subtitle">想看看哪一步最关键吗？</p>
+          </div>
+        </div>
+
+        <!-- Non-blocking Praise Toast -->
+        <div class="praise-toast" id="praise-toast" role="status" aria-live="polite" hidden>
+          <span id="praise-toast-emoji" aria-hidden="true">🌟</span>
+          <div>
+            <strong id="praise-toast-title">太棒啦！</strong>
+            <div id="praise-toast-body" style="font-size:12px;font-weight:600;"></div>
+          </div>
+        </div>
+
+        <!-- Coach Advice / On-Demand Feedback Card -->
+        <div class="coach-card" id="coach-card" role="region" aria-label="教练提示" hidden>
+          <div class="coach-card-header">
+            <div class="coach-avatar" id="coach-card-avatar" aria-hidden="true"></div>
+            <div style="min-width:0;flex:1;">
+              <h3 class="coach-card-title" id="coach-card-title">教练小提醒</h3>
+              <span class="coach-skill-tag" id="coach-card-skill" hidden></span>
+            </div>
+            <button type="button" class="icon-btn" id="btn-coach-speak" aria-label="朗读提示" title="朗读提示" hidden>🔊</button>
+          </div>
+          <p class="coach-card-body" id="coach-card-body"></p>
+          <div class="coach-card-actions" id="coach-card-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-coach-accept" hidden>✨ 试试这个好点</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-coach-keep" hidden>💪 坚持我这步</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-coach-pc-apply" hidden>✨ 帮 TA 改下好点</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-coach-close" hidden>关闭点评</button>
+          </div>
+        </div>
+
+        <!-- Play Action Buttons -->
+        <div class="panel-card" id="card-actions">
+          <div class="action-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-telescope" hidden>🔭 扫一眼全盘</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-undo">↩️ 悔棋</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-restart">🔄 重开</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-open-review" hidden>🔍 复盘小剧场</button>
+          </div>
+        </div>
+
+        <!-- Training Play Settings -->
+        <div class="panel-card" id="card-training-controls" hidden>
+          <h3 class="panel-card-title">陪练设置</h3>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">选择陪练伙伴</div>
+            <select id="training-bot-select" class="select-control" style="width:100%;" aria-label="选择陪练机器人">
+              <option value="1">Lv.1 迷糊小熊（入门陪练）</option>
+              <option value="2" selected>Lv.2 机灵小狐（进阶棋友）</option>
+              <option value="3">Lv.3 沉稳熊猫（校园棋王）</option>
+            </select>
+          </div>
+          <div class="action-row" style="align-items:stretch;">
+            <div style="flex:1 1 120px;">
+              <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">我执哪色</div>
+              <div class="segmented-control" id="training-color-ctrl">
+                <button type="button" class="segmented-btn is-active" data-color="1">黑先</button>
+                <button type="button" class="segmented-btn" data-color="2">白后</button>
+              </div>
+            </div>
+            <div style="flex:1 1 120px;">
+              <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">棋盘大小</div>
+              <div class="segmented-control" id="training-size-ctrl">
+                <button type="button" class="segmented-btn is-active" data-size="15">15×15</button>
+                <button type="button" class="segmented-btn" data-size="13">13×13</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">教练提醒频率</div>
+            <div class="segmented-control" id="training-freq-ctrl">
+              <button type="button" class="segmented-btn is-active" data-freq="moderate">适中</button>
+              <button type="button" class="segmented-btn" data-freq="detailed">详细</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Micro-Puzzles Current Card -->
+        <div class="panel-card" id="card-puzzle-current" hidden>
+          <div class="panel-card-title">
+            <span id="puzzle-chapter-badge">第一招·全局鹰眼</span>
+            <span class="puzzle-stars" id="puzzle-current-stars">☆☆☆</span>
+          </div>
+          <h3 id="puzzle-current-title" style="margin:0;font-size:18px;font-weight:900;">1-1 小心背后偷袭</h3>
+          <p id="puzzle-current-intro" style="margin:0;font-size:14px;color:var(--ink-secondary);line-height:1.55;"></p>
+          <div id="puzzle-step-hint" class="stat-pill" style="align-self:flex-start;" hidden></div>
+
+          <div class="coach-card" id="puzzle-feedback" role="status" aria-live="polite" hidden>
+            <p class="coach-card-body" id="puzzle-feedback-body"></p>
+          </div>
+
+          <div class="action-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-puzzle-hint">💡 小提示</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-puzzle-reset">🔄 重做本关</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-puzzle-next">下一关 ➡️</button>
+          </div>
+        </div>
+
+        <!-- Micro-Puzzles 15-level Selector -->
+        <div class="panel-card" id="card-puzzle-list" hidden>
+          <div class="panel-card-title">
+            <span>关卡地图</span>
+            <span class="stat-pill" id="puzzle-progress-pill">0 / 15 关</span>
+          </div>
+          <div id="puzzle-chapters-container" style="display:flex;flex-direction:column;gap:10px;max-height:360px;overflow-y:auto;padding-right:2px;"></div>
+        </div>
+
+        <!-- Parent-Child Controls -->
+        <div class="panel-card" id="card-family-controls" hidden>
+          <h3 class="panel-card-title">亲子对弈设置</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
+              <span class="stone-dot stone-dot--black"></span>
+              <span style="min-width:40px;">黑方</span>
+              <input type="text" class="text-input" id="input-family-black" maxlength="12" value="小棋手" style="flex:1;min-width:0;" aria-label="黑方昵称" />
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;">
+              <span class="stone-dot stone-dot--white"></span>
+              <span style="min-width:40px;">白方</span>
+              <input type="text" class="text-input" id="input-family-white" maxlength="12" value="爸爸妈妈" style="flex:1;min-width:0;" aria-label="白方昵称" />
+            </label>
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">棋盘大小</div>
+            <div class="segmented-control" id="family-size-ctrl">
+              <button type="button" class="segmented-btn is-active" data-size="15">15×15</button>
+              <button type="button" class="segmented-btn" data-size="13">13×13</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-family-tools-toggle" aria-expanded="false" style="justify-content:space-between;">
+            <span>🧰 家长教学工具</span>
+            <span id="family-tools-chevron">展开 ▾</span>
+          </button>
+
+          <div id="family-tools-body" hidden style="display:flex;flex-direction:column;gap:10px;padding-top:4px;">
+            <div class="setting-row" style="margin:0;">
+              <div>
+                <div class="setting-label">全局热区透视</div>
+                <div class="setting-desc">标注当前回合的危险点与推荐好点</div>
+              </div>
+              <label class="toggle-switch" aria-label="全局热区透视开关">
+                <input type="checkbox" id="toggle-family-heatmap" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btn-family-coach">🦉 请教练点评这一步</button>
+          </div>
+        </div>
+
+        <!-- VS AI Controls -->
+        <div class="panel-card" id="card-ai-controls" hidden>
+          <h3 class="panel-card-title">选择对手机器人</h3>
+          <div id="ai-bot-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;"></div>
+          <div id="ai-bot-desc" style="font-size:12px;font-weight:600;color:var(--ink-secondary);padding:8px 10px;border-radius:10px;background:var(--bg-card-soft);border:1px solid var(--border-warm);"></div>
+          <div class="action-row" style="align-items:stretch;">
+            <div style="flex:1 1 120px;">
+              <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">我执哪色</div>
+              <div class="segmented-control" id="ai-color-ctrl">
+                <button type="button" class="segmented-btn is-active" data-color="1">黑先</button>
+                <button type="button" class="segmented-btn" data-color="2">白后</button>
+              </div>
+            </div>
+            <div style="flex:1 1 120px;">
+              <div style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">棋盘大小</div>
+              <div class="segmented-control" id="ai-size-ctrl">
+                <button type="button" class="segmented-btn is-active" data-size="15">15×15</button>
+                <button type="button" class="segmented-btn" data-size="13">13×13</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Review Theater Card -->
+        <div class="panel-card" id="card-review" hidden>
+          <div class="panel-card-title">
+            <span>🔍 复盘小剧场</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-exit-review">返回对局</button>
+          </div>
+
+          <div id="review-progress-wrap" hidden>
+            <div style="font-size:13px;font-weight:700;color:var(--ink-secondary);margin-bottom:6px;" id="review-progress-text">教练正在回看整盘棋……</div>
+            <div class="review-progress"><span id="review-progress-fill" style="width:0%"></span></div>
+          </div>
+
+          <div id="review-content" hidden style="display:flex;flex-direction:column;gap:10px;">
+            <div id="review-summary-text" style="font-size:13px;font-weight:700;color:var(--ink-primary);padding:8px 10px;border-radius:10px;background:var(--bg-card-soft);border:1px solid var(--border-warm);"></div>
+
+            <div class="filter-pills" id="review-filter-pills" hidden>
+              <button type="button" class="filter-pill is-active" data-side="all">全部</button>
+              <button type="button" class="filter-pill" data-side="black">只看黑方</button>
+              <button type="button" class="filter-pill" data-side="white">只看白方</button>
+            </div>
+
+            <div class="review-bar">
+              <div class="review-controls">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-review-prev">◀ 上一步</button>
+                <span class="review-step-label" id="review-step-label">第 0 / 0 手</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-review-next">下一步 ▶</button>
+              </div>
+              <input type="range" class="review-slider" id="review-slider" min="0" max="0" value="0" aria-label="复盘步数滑块" />
+            </div>
+
+            <div>
+              <div style="font-size:12px;font-weight:800;color:var(--ink-secondary);margin-bottom:6px;">关键转折手</div>
+              <div class="turning-chips" id="turning-chips"></div>
+              <div class="empty-state" id="review-no-turning" hidden>这局没有发现明显失误，下得真稳！</div>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="btn-review-branch">🔄 从这一步重新下</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div class="file-notice-banner" id="file-notice-banner" hidden>
+    提示：当前为离线文件直接打开模式，AI 思考时间已自动调优以防卡顿；通过本地服务或 GitHub Pages 打开可自动启用多线程更强棋力。
+  </div>
+
+  <footer class="app-footer">
+    小棋童五子棋道馆 · 100% 本地离线运行，零广告零联网，学习进度仅保存在当前设备浏览器中
+  </footer>
+
+  <!-- ================================================================
+       Modals: Result / Badges / Settings
+       ================================================================ -->
+  <div class="modal-backdrop" id="modal-result" role="dialog" aria-modal="true" aria-labelledby="modal-result-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-result-title">对局结束</h2>
+        <button type="button" class="dialog-close-btn" data-close-modal="modal-result" aria-label="关闭弹窗">✕</button>
+      </div>
+      <div class="modal-body" style="align-items:center;text-align:center;">
+        <div class="result-avatar" id="modal-result-avatar" style="width:76px;height:76px;" aria-hidden="true"></div>
+        <h3 id="modal-result-headline" style="margin:0;font-size:22px;font-weight:900;">太棒啦！</h3>
+        <p id="modal-result-desc" style="margin:0;font-size:15px;color:var(--ink-secondary);"></p>
+        <div class="stat-row" id="modal-result-stats" style="justify-content:center;"></div>
+      </div>
+      <div class="modal-footer" style="flex-wrap:wrap;justify-content:center;">
+        <button type="button" class="btn btn-secondary" id="btn-modal-review">🔍 复盘小剧场</button>
+        <button type="button" class="btn btn-primary" id="btn-modal-rematch">🔄 再来一局</button>
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-result">看看棋盘</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-badges" role="dialog" aria-modal="true" aria-labelledby="modal-badges-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-badges-title">🏅 五招勋章馆</h2>
+        <button type="button" class="dialog-close-btn" data-close-modal="modal-badges" aria-label="关闭勋章馆">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="stat-row" id="badges-summary-row"></div>
+        <div class="badge-grid" id="badges-grid"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-badges">继续加油！</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-settings-title">⚙️ 道馆设置</h2>
+        <button type="button" class="dialog-close-btn" data-close-modal="modal-settings" aria-label="关闭设置">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-list">
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">显示棋盘坐标</div>
+              <div class="setting-desc">在棋盘四周显示 A–O / 1–15 坐标，方便讲解</div>
+            </div>
+            <label class="toggle-switch" aria-label="显示棋盘坐标开关">
+              <input type="checkbox" id="set-show-coords" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">显示落子手数</div>
+              <div class="setting-desc">在每颗棋子上显示第几手</div>
+            </div>
+            <label class="toggle-switch" aria-label="显示落子手数开关">
+              <input type="checkbox" id="set-show-numbers" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div>
+              <div class="setting-label">防误触确认落子</div>
+              <div class="setting-desc">自动模式下，iPad 触屏会先出现放大准星预览，再点一次确认</div>
+            </div>
+            <div class="segmented-control" id="set-confirm-mode">
+              <button type="button" class="segmented-btn is-active" data-confirm="auto">自动</button>
+              <button type="button" class="segmented-btn" data-confirm="on">开启</button>
+              <button type="button" class="segmented-btn" data-confirm="off">关闭</button>
+            </div>
+          </div>
+
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div>
+              <div class="setting-label">训练教练提醒频率</div>
+              <div class="setting-desc">适中只提醒大失误和好机会；详细会多提示跳步与攻守兼顾</div>
+            </div>
+            <div class="segmented-control" id="set-coach-level">
+              <button type="button" class="segmented-btn is-active" data-freq="moderate">适中</button>
+              <button type="button" class="segmented-btn" data-freq="detailed">详细</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">清脆落子音效</div>
+              <div class="setting-desc">打开或关闭木棋落子、鼓励与胜利提示音</div>
+            </div>
+            <label class="toggle-switch" aria-label="音效开关">
+              <input type="checkbox" id="set-sound" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" id="set-voice-row" hidden>
+            <div>
+              <div class="setting-label">语音自动朗读</div>
+              <div class="setting-desc">教练提示出现时用中文朗读出来</div>
+            </div>
+            <label class="toggle-switch" aria-label="语音自动朗读开关">
+              <input type="checkbox" id="set-voice" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;background:var(--coral-soft);border-color:var(--coral-border);">
+            <div>
+              <div class="setting-label">重置学习进度</div>
+              <div class="setting-desc">清空五招闯关星数、勋章计数与人机战绩（保留显示偏好）</div>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-reset-progress">清空全部进度</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-settings">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exact Script Dependency Order (1..15) -->
+  <script src="./js/engine/constants.js"></script>
+  <script src="./js/engine/board.js"></script>
+  <script src="./js/engine/patterns.js"></script>
+  <script src="./js/engine/vcf.js"></script>
+  <script src="./js/engine/ai.js"></script>
+  <script src="./js/coach/analyzer.js"></script>
+  <script src="./js/coach/explainer.js"></script>
+  <script src="./js/coach/review.js"></script>
+  <script src="./js/coach/puzzles.js"></script>
+  <script src="./js/engine/client.js"></script>
+  <script src="./js/ui/avatars.js"></script>
+  <script src="./js/ui/audio.js"></script>
+  <script src="./js/ui/storage.js"></script>
+  <script src="./js/ui/boardView.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>
