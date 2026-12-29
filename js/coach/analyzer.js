@@ -105,8 +105,18 @@
     );
   }
 
-  function isForcingWinMove(info) {
-    return info.hasFive || info.hasLiveFour || info.isDoubleFour || info.isFourThree;
+  function untieredScore(comb) {
+    return comb.attack.score + Math.round(comb.defense.score * 0.9);
+  }
+
+  function isSafeForcingWinMove(board, move, info, playerColor, oppColor) {
+    if (info.hasFive || info.hasLiveFour || info.isDoubleFour) {
+      return true;
+    }
+    if (info.isFourThree) {
+      return isSafeFourThree(board, move, info, playerColor, oppColor);
+    }
+    return false;
   }
 
   function isJumpType(type) {
@@ -486,14 +496,8 @@
     }
 
     var oppInfo = P.analyzePoint(work, bm.row, bm.col, oppColor);
-    if (oppInfo.hasFive) {
+    if (oppInfo.hasFive || oppInfo.hasLiveFour || oppInfo.hasRushFour) {
       return false;
-    }
-
-    if (oppInfo.hasRushFour) {
-      // Counter-rush-four may break the three; verify via short VCF before calling it forced
-      var vcfRes = VCF.findVCF(board, playerColor, 6, 40);
-      return vcfRes.win && vcfRes.move && vcfRes.move.row === move.row && vcfRes.move.col === move.col;
     }
 
     return true;
@@ -513,12 +517,12 @@
       if (info.isDoubleFour) {
         if (info.score > bestD4Score) {
           bestD4Score = info.score;
-          bestD4 = { row: c.row, col: c.col, info: info };
+          bestD4 = { row: c.row, col: c.col, info: info, comb: P.analyzePointCombined(board, c.row, c.col, playerColor) };
         }
       } else if (info.isFourThree) {
         if (info.score > best43Score && isSafeFourThree(board, c, info, playerColor, oppColor)) {
           best43Score = info.score;
-          best43 = { row: c.row, col: c.col, info: info };
+          best43 = { row: c.row, col: c.col, info: info, comb: P.analyzePointCombined(board, c.row, c.col, playerColor) };
         }
       }
     }
@@ -532,7 +536,7 @@
     for (var i = 0; i < cands.length; i++) {
       var c = cands[i];
       var info = P.analyzePoint(board, c.row, c.col, color);
-      if (predicate(info)) {
+      if (predicate(info, c)) {
         var comb = P.analyzePointCombined(board, c.row, c.col, color);
         if (comb.totalScore > bestScore) {
           bestScore = comb.totalScore;
@@ -566,7 +570,7 @@
         var work = preBoard.clone();
         work.place(childMove.row, childMove.col, playerColor);
         var oppInfo = P.analyzePoint(work, dir.emptyGaps[0][0], dir.emptyGaps[0][1], oppColor);
-        if (!oppInfo.hasFive) {
+        if (!oppInfo.hasFive && !oppInfo.hasLiveFour && !oppInfo.hasRushFour) {
           return true;
         }
       }
@@ -611,7 +615,7 @@
   }
 
   function isChildAlternativeVCFWin(preBoard, childMove, childAtk, playerColor, oppColor, vcfBudget) {
-    if (isForcingWinMove(childAtk)) {
+    if (isSafeForcingWinMove(preBoard, childMove, childAtk, playerColor, oppColor)) {
       return true;
     }
     if (!childAtk.hasRushFour || vcfBudget < 20) {
@@ -639,7 +643,8 @@
   }
 
   function evaluatePraise(preBoard, childMove, childAtk, childComb, playerColor, oppColor, oppWins, oppLiveFours, oppForcedDoubles) {
-    if (childAtk.isDoubleFour || childAtk.isFourThree || childAtk.isDoubleThree) {
+    var safeFourThree = childAtk.isFourThree && isSafeFourThree(preBoard, childMove, childAtk, playerColor, oppColor);
+    if (childAtk.isDoubleFour || safeFourThree || childAtk.isDoubleThree) {
       return { shouldPraise: true, skillKey: 'doubleThreat' };
     }
     if (isStrongJumpPraise(childAtk)) {
@@ -732,6 +737,7 @@
     // ---------------------------------------------------------
     var childAtk = P.analyzePoint(preBoard, childMove.row, childMove.col, playerColor);
     var childComb = P.analyzePointCombined(preBoard, childMove.row, childMove.col, playerColor);
+    var childUntiered = untieredScore(childComb);
     var myWins = P.findImmediateWins(preBoard, playerColor);
     var oppWins = P.findImmediateWins(preBoard, oppColor);
     var oppThreats = P.findThreats(preBoard, oppColor);
@@ -763,7 +769,7 @@
         bestMove: winSpot,
         childMove: childMove,
         scoreDiff: MATE_SCORE,
-        childEval: oppWins.length > 0 ? -(MATE_SCORE - 2) : childComb.totalScore,
+        childEval: oppWins.length > 0 ? -(MATE_SCORE - 2) : childUntiered,
         bestEval: MATE_SCORE - 1,
         highlights: {
           dangerLines: [],
@@ -775,7 +781,7 @@
     }
 
     // Tier 2: Opponent immediate FIVE missed (must block even if player has DOUBLE_THREE)
-    if (oppWins.length > 0 && !childAtk.hasFive && !isCoordInList(oppWins, childMove.row, childMove.col)) {
+    if (oppWins.length > 0 && !isCoordInList(oppWins, childMove.row, childMove.col)) {
       var bestBlock = oppWins[0];
       var bestBlockScore = -1;
       for (var w = 0; w < oppWins.length; w++) {
@@ -793,7 +799,7 @@
         skillKey: 'globalVision',
         bestMove: bestBlock,
         childMove: childMove,
-        scoreDiff: MATE_SCORE,
+        scoreDiff: MATE_SCORE - 2,
         childEval: -(MATE_SCORE - 2),
         bestEval: oppWins.length >= 2 ? -(MATE_SCORE - 4) : 0,
         highlights: {
@@ -805,90 +811,119 @@
       });
     }
 
-    // Tier 3: Own forcing double threat (DOUBLE_FOUR / FOUR_THREE) beats opp LIVE_THREE
-    if (oppWins.length === 0) {
-      var forcedDouble = findBestForcedDouble(preBoard, playerColor, oppColor, cands);
-      if (forcedDouble && !isForcingWinMove(childAtk)) {
+    // Mandatory oppWins block already handled: never fall through to Tiers 3–9
+    if (oppWins.length > 0) {
+      if (oppWins.length >= 2) {
         return makeResult({
-          shouldCoach: true,
-          category: 'DOUBLE_THREAT',
-          skillKey: 'doubleThreat',
-          bestMove: forcedDouble,
+          shouldCoach: false,
+          shouldPraise: false,
+          category: null,
+          skillKey: null,
+          bestMove: childMove,
           childMove: childMove,
-          scoreDiff: forcedDouble.info.score - childComb.attack.score,
-          childEval: childComb.totalScore,
-          bestEval: MATE_SCORE - 3,
-          highlights: {
-            dangerLines: [],
-            jumpArcs: extractJumpArcs(forcedDouble.info),
-            forkBeams: collectForkBeamsFromAnalysis(forcedDouble.info),
-            focusSpot: [forcedDouble.row, forcedDouble.col]
-          }
+          scoreDiff: 0,
+          childEval: -(MATE_SCORE - 4),
+          bestEval: -(MATE_SCORE - 4),
+          highlights: emptyHighlights()
         });
       }
+      var blockPraise = evaluatePraise(preBoard, childMove, childAtk, childComb, playerColor, oppColor, oppWins, oppThreats.liveFours, []);
+      return makeResult({
+        shouldCoach: false,
+        shouldPraise: blockPraise.shouldPraise,
+        category: null,
+        skillKey: blockPraise.skillKey,
+        bestMove: childMove,
+        childMove: childMove,
+        scoreDiff: 0,
+        childEval: 0,
+        bestEval: 0,
+        highlights: emptyHighlights()
+      });
+    }
+
+    var childIsSafeForcing = isSafeForcingWinMove(preBoard, childMove, childAtk, playerColor, oppColor);
+
+    // Tier 3: Own forcing double threat (DOUBLE_FOUR / safe FOUR_THREE) beats opp LIVE_THREE
+    var forcedDouble = findBestForcedDouble(preBoard, playerColor, oppColor, cands);
+    if (forcedDouble && !childIsSafeForcing) {
+      return makeResult({
+        shouldCoach: true,
+        category: 'DOUBLE_THREAT',
+        skillKey: 'doubleThreat',
+        bestMove: forcedDouble,
+        childMove: childMove,
+        scoreDiff: Math.max(SC.LIVE_FOUR + 50000, untieredScore(forcedDouble.comb) - childUntiered),
+        childEval: childUntiered,
+        bestEval: MATE_SCORE - 3,
+        highlights: {
+          dangerLines: [],
+          jumpArcs: extractJumpArcs(forcedDouble.info),
+          forkBeams: collectForkBeamsFromAnalysis(forcedDouble.info),
+          focusSpot: [forcedDouble.row, forcedDouble.col]
+        }
+      });
     }
 
     // Tier 4: Own single-line forced win (LIVE_FOUR or VCF depth <= 8) beats opp LIVE_THREE
-    if (oppWins.length === 0) {
-      var liveFourBest = findBestMoveWithFlag(preBoard, playerColor, cands, function (info) {
-        return info.hasLiveFour && !info.hasFive;
+    var liveFourBest = findBestMoveWithFlag(preBoard, playerColor, cands, function (info) {
+      return info.hasLiveFour && !info.hasFive;
+    });
+    if (liveFourBest && !childIsSafeForcing) {
+      return makeResult({
+        shouldCoach: true,
+        category: 'MISSED_WIN',
+        skillKey: 'priority',
+        bestMove: liveFourBest,
+        childMove: childMove,
+        scoreDiff: Math.max(SC.LIVE_FOUR, (MATE_SCORE - 3) - childUntiered),
+        childEval: childUntiered,
+        bestEval: MATE_SCORE - 3,
+        highlights: {
+          dangerLines: [],
+          jumpArcs: extractJumpArcs(liveFourBest.info),
+          forkBeams: collectForkBeamsFromAnalysis(liveFourBest.info),
+          focusSpot: [liveFourBest.row, liveFourBest.col]
+        }
       });
-      if (liveFourBest && !isForcingWinMove(childAtk)) {
+    }
+
+    var vcfBudget = Math.min(180, Math.floor(timeLimitMs * 0.30));
+    if (vcfDepth > 0 && vcfBudget >= 15) {
+      var vcfRes = VCF.findVCF(preBoard, playerColor, vcfDepth, vcfBudget);
+      if (
+        vcfRes.win &&
+        vcfRes.move &&
+        !sameMove(vcfRes.move, childMove) &&
+        !isChildAlternativeVCFWin(preBoard, childMove, childAtk, playerColor, oppColor, Math.min(80, vcfBudget))
+      ) {
+        var vcfInfo = P.analyzePoint(preBoard, vcfRes.move.row, vcfRes.move.col, playerColor);
+        var vcfBeams = collectForkBeamsFromAnalysis(vcfInfo);
+        if (vcfBeams.length === 0 && vcfRes.line.length >= 2) {
+          var lineCoords = [];
+          for (var li = 0; li < vcfRes.line.length; li++) {
+            if (vcfRes.line[li].color === playerColor) {
+              lineCoords.push([vcfRes.line[li].row, vcfRes.line[li].col]);
+            }
+          }
+          if (lineCoords.length > 0) vcfBeams.push(lineCoords);
+        }
         return makeResult({
           shouldCoach: true,
           category: 'MISSED_WIN',
           skillKey: 'priority',
-          bestMove: liveFourBest,
+          bestMove: vcfRes.move,
           childMove: childMove,
-          scoreDiff: MATE_SCORE - 3 - childComb.totalScore,
-          childEval: childComb.totalScore,
-          bestEval: MATE_SCORE - 3,
+          scoreDiff: Math.max(SC.LIVE_FOUR, (MATE_SCORE - vcfRes.line.length) - childUntiered),
+          childEval: childUntiered,
+          bestEval: MATE_SCORE - vcfRes.line.length,
           highlights: {
             dangerLines: [],
-            jumpArcs: extractJumpArcs(liveFourBest.info),
-            forkBeams: collectForkBeamsFromAnalysis(liveFourBest.info),
-            focusSpot: [liveFourBest.row, liveFourBest.col]
+            jumpArcs: extractJumpArcs(vcfInfo),
+            forkBeams: vcfBeams,
+            focusSpot: [vcfRes.move.row, vcfRes.move.col]
           }
         });
-      }
-
-      var vcfBudget = Math.min(180, Math.floor(timeLimitMs * 0.30));
-      if (vcfDepth > 0 && vcfBudget >= 15) {
-        var vcfRes = VCF.findVCF(preBoard, playerColor, vcfDepth, vcfBudget);
-        if (
-          vcfRes.win &&
-          vcfRes.move &&
-          !sameMove(vcfRes.move, childMove) &&
-          !isChildAlternativeVCFWin(preBoard, childMove, childAtk, playerColor, oppColor, Math.min(80, vcfBudget))
-        ) {
-          var vcfInfo = P.analyzePoint(preBoard, vcfRes.move.row, vcfRes.move.col, playerColor);
-          var vcfBeams = collectForkBeamsFromAnalysis(vcfInfo);
-          if (vcfBeams.length === 0 && vcfRes.line.length >= 2) {
-            var lineCoords = [];
-            for (var li = 0; li < vcfRes.line.length; li++) {
-              if (vcfRes.line[li].color === playerColor) {
-                lineCoords.push([vcfRes.line[li].row, vcfRes.line[li].col]);
-              }
-            }
-            if (lineCoords.length > 0) vcfBeams.push(lineCoords);
-          }
-          return makeResult({
-            shouldCoach: true,
-            category: 'MISSED_WIN',
-            skillKey: 'priority',
-            bestMove: vcfRes.move,
-            childMove: childMove,
-            scoreDiff: MATE_SCORE - vcfRes.line.length - childComb.totalScore,
-            childEval: childComb.totalScore,
-            bestEval: MATE_SCORE - vcfRes.line.length,
-            highlights: {
-              dangerLines: [],
-              jumpArcs: extractJumpArcs(vcfInfo),
-              forkBeams: vcfBeams,
-              focusSpot: [vcfRes.move.row, vcfRes.move.col]
-            }
-          });
-        }
       }
     }
 
@@ -903,11 +938,13 @@
     ) {
       var defPool = oppForcedDoubles.concat(oppLiveFours);
       var bestDef = defPool[0];
-      var bestDefScore = -1;
+      var bestDefRank = -1;
+      var bestDefUntiered = 0;
       for (var dIdx = 0; dIdx < defPool.length; dIdx++) {
         var dc = P.analyzePointCombined(preBoard, defPool[dIdx].row, defPool[dIdx].col, playerColor);
-        if (dc.totalScore > bestDefScore) {
-          bestDefScore = dc.totalScore;
+        if (dc.totalScore > bestDefRank) {
+          bestDefRank = dc.totalScore;
+          bestDefUntiered = untieredScore(dc);
           bestDef = defPool[dIdx];
         }
       }
@@ -924,7 +961,7 @@
         skillKey: 'globalVision',
         bestMove: bestDef,
         childMove: childMove,
-        scoreDiff: Math.max(SC.LIVE_FOUR, bestDefScore - childComb.totalScore),
+        scoreDiff: Math.max(SC.LIVE_FOUR, bestDefUntiered - childUntiered),
         childEval: -SC.LIVE_FOUR,
         bestEval: 0,
         highlights: {
@@ -937,10 +974,10 @@
     }
 
     // Tier 6: Own DOUBLE_THREE missed (when no higher urgency above)
-    var bestD3 = findBestMoveWithFlag(preBoard, playerColor, cands, function (info) {
-      return info.isDoubleThree && !isForcingWinMove(info);
+    var bestD3 = findBestMoveWithFlag(preBoard, playerColor, cands, function (info, cell) {
+      return info.isDoubleThree && !isSafeForcingWinMove(preBoard, cell, info, playerColor, oppColor);
     });
-    if (bestD3 && !childAtk.isDoubleThree && !isForcingWinMove(childAtk)) {
+    if (bestD3 && !childAtk.isDoubleThree && !childIsSafeForcing) {
       return makeResult({
         shouldCoach: true,
         category: 'DOUBLE_THREAT',
@@ -948,8 +985,8 @@
         bestMove: bestD3,
         childMove: childMove,
         scoreDiff: Math.max(0, bestD3.info.score - childComb.attack.score),
-        childEval: childComb.totalScore,
-        bestEval: bestD3.comb.totalScore,
+        childEval: childUntiered,
+        bestEval: untieredScore(bestD3.comb),
         highlights: {
           dangerLines: [],
           jumpArcs: extractJumpArcs(bestD3.info),
@@ -959,8 +996,8 @@
       });
     }
 
-    // Guard: never scold a forcing winning move when opponent has no immediate FIVE
-    if (oppWins.length === 0 && isForcingWinMove(childAtk)) {
+    // Guard: never scold a safe forcing winning move when opponent has no immediate FIVE
+    if (childIsSafeForcing) {
       return makeResult({
         shouldCoach: false,
         shouldPraise: true,
@@ -1023,11 +1060,11 @@
     var bestEval = aiRes.score;
     var childEval = -oppRes.score;
     var searchGap = bestEval - childEval;
-    var pointGap = bestComb.totalScore - childComb.totalScore;
-    var effectiveGap = searchGap >= -500 ? Math.max(searchGap, pointGap) : 0;
+    var pointGap = untieredScore(bestComb) - childUntiered;
+    var effectiveGap = searchGap > 0 ? Math.max(searchGap, pointGap) : 0;
 
-    // Anti-nagging guard when child's move is tactically equivalent or better
-    if (effectiveGap > 0) {
+    // Anti-nagging guard: never interrupt when search rates child's move equal or better
+    if (searchGap > 0) {
       // Tier 7: JUMP_LAYOUT
       if (isJumpTeachingMove(bestAtk) && !isJumpTeachingMove(childAtk) && effectiveGap >= thresholds.jump) {
         return makeResult({
@@ -1069,18 +1106,18 @@
         });
       }
 
-      // Tier 9: BETTER_GLOBAL_SPOT
+      // Tier 9: BETTER_GLOBAL_SPOT (must be backed directly by searchGap)
       var isGlobalShift =
         chebyshev(aiBestMove.row, aiBestMove.col, childMove.row, childMove.col) >= 3 ||
         isNearEdge(childMove.row, childMove.col, size);
-      if (isGlobalShift && effectiveGap >= thresholds.global) {
+      if (isGlobalShift && searchGap >= thresholds.global) {
         return makeResult({
           shouldCoach: true,
           category: 'BETTER_GLOBAL_SPOT',
           skillKey: 'globalVision',
           bestMove: aiBestMove,
           childMove: childMove,
-          scoreDiff: effectiveGap,
+          scoreDiff: searchGap,
           childEval: childEval,
           bestEval: bestEval,
           highlights: {
@@ -1101,7 +1138,7 @@
       skillKey: praise.skillKey,
       bestMove: aiBestMove,
       childMove: childMove,
-      scoreDiff: Math.max(0, effectiveGap),
+      scoreDiff: Math.max(0, searchGap),
       childEval: childEval,
       bestEval: bestEval,
       highlights: emptyHighlights()

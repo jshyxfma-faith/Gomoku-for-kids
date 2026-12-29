@@ -1619,8 +1619,7 @@
     t.ok(typeof RV.analyzeMoveStep === 'function', 'Wuziqi.Review.analyzeMoveStep should exist');
     t.ok(typeof RV.finalizeTurningPoints === 'function', 'Wuziqi.Review.finalizeTurningPoints should exist');
 
-    // 12-move sample game with an obvious missed defense by Black at moveIndex 8
-    // Moves 0..7 build White's LIVE_THREE at row 7 cols (5,6,7) while Black ignores it at move 8
+    // 12-move sample game with an obvious missed defense by Black at moveIndex 6
     var game12 = [
       { row: 7, col: 7, color: C.BLACK }, // 0 B
       { row: 6, col: 5, color: C.WHITE }, // 1 W
@@ -1630,18 +1629,11 @@
       { row: 6, col: 7, color: C.WHITE }, // 5 W -> LIVE_THREE at row 6 (5,6,7)!
       { row: 11, col: 11, color: C.BLACK }, // 6 B -> BLUNDER! Ignores White's LIVE_THREE!
       { row: 6, col: 8, color: C.WHITE }, // 7 W -> LIVE_FOUR at row 6 (5,6,7,8)!
-      { row: 12, col: 11, color: C.BLACK }, // 8 B -> BLUNDER! Ignores White's LIVE_FOUR!
-      { row: 6, col: 9, color: C.WHITE }, // 9 W -> FIVE wins? Wait: keep game going cleanly to 12 moves
-      { row: 5, col: 5, color: C.BLACK }, // 10 B
-      { row: 10, col: 10, color: C.WHITE } // 11 W
+      { row: 6, col: 9, color: C.BLACK }, // 8 B -> blocks right side, leaves (6,4) open
+      { row: 10, col: 12, color: C.WHITE }, // 9 W -> misses FIVE at (6,4)
+      { row: 6, col: 4, color: C.BLACK }, // 10 B -> blocks White's FIVE at (6,4)
+      { row: 5, col: 6, color: C.WHITE } // 11 W
     ];
-    // Actually block (6,9) first so White doesn't prematurely win before move 11, or just test 12 non-win moves:
-    game12[9] = { row: 6, col: 4, color: C.WHITE };
-    game12[8] = { row: 6, col: 9, color: C.BLACK }; // blocks right side, leaves (6,4) open
-    // Wait: make move 6 the clear missed defense of White's LIVE_THREE and move 8 a missed defense of White's RUSH_FOUR
-    game12[9] = { row: 10, col: 12, color: C.WHITE }; // harmless (wait: keeps 12 moves valid)
-    game12[10] = { row: 12, col: 10, color: C.BLACK };
-    game12[11] = { row: 5, col: 6, color: C.WHITE };
 
     var progressCalls = [];
     var revAll = RV.analyzeGame(game12, 15, {
@@ -1683,5 +1675,120 @@
     var rev2 = RV.analyzeGame(game2, 15, { sideFilter: 'all', maxPoints: 3 });
     t.deepEqual(rev2.turningPoints, [], '2-move normal game returns empty turningPoints');
     t.ok(typeof rev2.summaryText === 'string' && rev2.summaryText.length > 0, '2-move game still produces summaryText');
+  });
+
+  register('test_coach_review_fixes_regressions', function (t) {
+    var CA = root.Wuziqi.CoachAnalyzer;
+    var AI = root.Wuziqi.AI;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+
+    // 1a. Blocking mandatory oppWins[0] when opponent also has secondary LIVE_THREE -> must NOT coach
+    var bForceWithL3 = new Board(15);
+    bForceWithL3.place(10, 4, C.WHITE);
+    bForceWithL3.place(10, 5, C.WHITE);
+    bForceWithL3.place(10, 6, C.WHITE);
+    bForceWithL3.place(10, 7, C.WHITE);
+    bForceWithL3.place(10, 8, C.BLACK);
+    bForceWithL3.place(2, 5, C.WHITE);
+    bForceWithL3.place(2, 6, C.WHITE);
+    bForceWithL3.place(2, 7, C.WHITE);
+    var rBlockWithL3 = CA.analyzeMove(bForceWithL3, { row: 10, col: 3 }, C.BLACK);
+    t.equal(rBlockWithL3.shouldCoach, false, 'mandatory rush-four block with secondary opp LIVE_THREE must NOT coach');
+
+    // 1b. Blocking mandatory oppWins[0] when player also has DOUBLE_THREE -> must NOT coach
+    var bForceWithD3 = new Board(15);
+    bForceWithD3.place(10, 4, C.WHITE);
+    bForceWithD3.place(10, 5, C.WHITE);
+    bForceWithD3.place(10, 6, C.WHITE);
+    bForceWithD3.place(10, 7, C.WHITE);
+    bForceWithD3.place(10, 8, C.BLACK);
+    bForceWithD3.place(7, 5, C.BLACK);
+    bForceWithD3.place(7, 6, C.BLACK);
+    bForceWithD3.place(5, 7, C.BLACK);
+    bForceWithD3.place(4, 7, C.BLACK);
+    var rBlockWithD3 = CA.analyzeMove(bForceWithD3, { row: 10, col: 3 }, C.BLACK);
+    t.equal(rBlockWithD3.shouldCoach, false, 'mandatory rush-four block with own DOUBLE_THREE must NOT coach');
+
+    // 1c. oppWins.length >= 2 (open four) -> blocking one end returns shouldCoach: false && shouldPraise: false
+    var bOpen4 = new Board(15);
+    bOpen4.place(10, 4, C.WHITE);
+    bOpen4.place(10, 5, C.WHITE);
+    bOpen4.place(10, 6, C.WHITE);
+    bOpen4.place(10, 7, C.WHITE);
+    bOpen4.place(5, 5, C.BLACK);
+    var rOpen4 = CA.analyzeMove(bOpen4, { row: 10, col: 3 }, C.BLACK);
+    t.equal(rOpen4.shouldCoach, false, 'blocking one end of open four must NOT coach');
+    t.equal(rOpen4.shouldPraise, false, 'blocking one end of open four must NOT praise');
+
+    // 2. Unsafe FOUR_THREE whose forced block grants opponent LIVE_FOUR -> NOT recommended & NOT praised as forcing win
+    var bUnsafe43 = new Board(15);
+    bUnsafe43.place(7, 4, C.WHITE);
+    bUnsafe43.place(7, 5, C.BLACK);
+    bUnsafe43.place(7, 6, C.BLACK);
+    bUnsafe43.place(7, 8, C.BLACK);
+    bUnsafe43.place(5, 7, C.BLACK);
+    bUnsafe43.place(6, 7, C.BLACK);
+    // White vertical LIVE_THREE below (7,9): forced block at (7,9) completes White LIVE_FOUR
+    bUnsafe43.place(8, 9, C.WHITE);
+    bUnsafe43.place(9, 9, C.WHITE);
+    bUnsafe43.place(10, 9, C.WHITE);
+    var rSkipUnsafe43 = CA.analyzeMove(bUnsafe43, { row: 5, col: 5 }, C.BLACK);
+    t.notEqual(rSkipUnsafe43.category, 'DOUBLE_THREAT', 'unsafe FOUR_THREE must NOT be recommended as DOUBLE_THREAT');
+    var rPlayUnsafe43 = CA.analyzeMove(bUnsafe43, { row: 7, col: 7 }, C.BLACK);
+    t.ok(
+      !(rPlayUnsafe43.shouldPraise && rPlayUnsafe43.skillKey === 'doubleThreat'),
+      'unsafe FOUR_THREE must NOT be praised as doubleThreat forcing win'
+    );
+
+    // 3. scoreDiff scale: bMissL4 (Tier 4 MISSED_WIN) strictly positive and > Tier 5 MISSED_DEFENSE
+    var bMissL4 = new Board(15);
+    bMissL4.place(7, 5, C.BLACK);
+    bMissL4.place(7, 6, C.BLACK);
+    bMissL4.place(7, 7, C.BLACK);
+    bMissL4.place(11, 5, C.WHITE);
+    bMissL4.place(11, 6, C.WHITE);
+    bMissL4.place(11, 7, C.WHITE);
+    var rMissL4 = CA.analyzeMove(bMissL4, { row: 11, col: 4 }, C.BLACK);
+
+    var bDefUrgent = new Board(15);
+    bDefUrgent.place(2, 5, C.WHITE);
+    bDefUrgent.place(2, 7, C.WHITE);
+    bDefUrgent.place(2, 8, C.WHITE);
+    bDefUrgent.place(11, 10, C.BLACK);
+    var rDefUrgent = CA.analyzeMove(bDefUrgent, { row: 11, col: 11 }, C.BLACK);
+
+    t.ok(rMissL4.scoreDiff > 0, 'bMissL4 scoreDiff must be strictly positive (got ' + rMissL4.scoreDiff + ')');
+    t.ok(
+      rMissL4.scoreDiff > rDefUrgent.scoreDiff,
+      'Tier 4 MISSED_WIN scoreDiff (' + rMissL4.scoreDiff + ') must strictly exceed Tier 5 MISSED_DEFENSE (' + rDefUrgent.scoreDiff + ')'
+    );
+
+    // 4. Anti-nagging: when searchGap <= 0, static pointGap >= 5000 must NOT trigger Tiers 7–9
+    var bAntiNag = new Board(15);
+    bAntiNag.place(7, 5, C.BLACK);
+    bAntiNag.place(7, 6, C.BLACK);
+    bAntiNag.place(7, 9, C.BLACK);
+    bAntiNag.place(12, 2, C.WHITE);
+    bAntiNag.place(12, 3, C.WHITE);
+
+    var origChooseMove = AI.chooseMove;
+    var callNum = 0;
+    try {
+      AI.chooseMove = function () {
+        callNum++;
+        if (callNum === 1) {
+          // aiRes: recommends jump-four (7,7) (huge static pointGap vs (6,5))
+          return { row: 7, col: 7, score: 1000, depth: 4, nodes: 1, reason: 'search', vcfLine: null, elapsedMs: 1 };
+        }
+        // oppRes: returns -1200 -> childEval = +1200 -> searchGap = -200 <= 0
+        return { row: 12, col: 4, score: -1200, depth: 3, nodes: 1, reason: 'search', vcfLine: null, elapsedMs: 1 };
+      };
+      var rSearchBeats = CA.analyzeMove(bAntiNag, { row: 6, col: 5 }, C.BLACK);
+      t.equal(rSearchBeats.shouldCoach, false, 'searchGap <= 0 must NOT trigger coaching despite large static pointGap');
+      t.equal(rSearchBeats.scoreDiff, 0, 'scoreDiff clamped to 0 when searchGap <= 0');
+    } finally {
+      AI.chooseMove = origChooseMove;
+    }
   });
 })(globalThis);
