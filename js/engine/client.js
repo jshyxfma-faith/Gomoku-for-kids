@@ -150,18 +150,22 @@
     }
   }
 
-  function canTryWorker() {
+  function canTryWorker(opts) {
+    if (opts && opts.forceFallback) {
+      return false;
+    }
     if (typeof root.Worker !== 'function') {
       return false;
     }
-    if (typeof root.location !== 'undefined' && root.location && root.location.protocol === 'file:') {
+    if (!(opts && opts.allowFileWorker) && typeof root.location !== 'undefined' && root.location && root.location.protocol === 'file:') {
       return false;
     }
     return true;
   }
 
-  function init() {
-    if (!canTryWorker()) {
+  function init(options) {
+    var opts = options || {};
+    if (!canTryWorker(opts)) {
       if (worker) {
         try {
           worker.terminate();
@@ -243,11 +247,8 @@
           });
           return;
         } catch (err) {
-          usingWorker = false;
-          try {
-            worker.terminate();
-          } catch (ignore) {}
-          worker = null;
+          handleWorkerError();
+          return;
         }
       }
 

@@ -2354,58 +2354,82 @@
     var C = root.Wuziqi.Constants;
     t.ok(Client && typeof Client.init === 'function', 'Wuziqi.EngineClient should exist');
 
-    var initInfo = Client.init();
-    t.equal(initInfo.usingWorker, false, 'CLI/file mode uses fallback client');
-    t.equal(Client.isUsingWorker(), false, 'isUsingWorker returns false');
+    var workerDesc = Object.getOwnPropertyDescriptor(root, 'Worker');
+    var canOverrideWorker = !workerDesc || workerDesc.configurable;
 
-    var board = new Board(15);
-    board.place(7, 7, C.BLACK);
-    board.place(7, 8, C.WHITE);
-    board.place(8, 7, C.BLACK);
-    board.place(6, 7, C.WHITE);
-    board.place(8, 8, C.BLACK);
+    function restoreWorkerEnv() {
+      if (canOverrideWorker) {
+        if (workerDesc) Object.defineProperty(root, 'Worker', workerDesc);
+        else delete root.Worker;
+      }
+      Client.init();
+    }
 
-    var serialized = board.serialize();
-    var pCancelled = Client.computeAIMove(serialized, C.WHITE, 4, { deterministic: true });
-    var genAfterCancel = Client.cancelPending();
-    t.ok(typeof genAfterCancel === 'number' && genAfterCancel >= 1, 'cancelPending increments generation');
+    try {
+      // Force fallback cleanly across jsc, file://, and http:// / https:// without touching window.location
+      if (canOverrideWorker) {
+        Object.defineProperty(root, 'Worker', { configurable: true, writable: true, value: undefined });
+      }
+      var initInfo = Client.init({ forceFallback: true });
+      t.equal(initInfo.usingWorker, false, 'fallback mode disables Worker');
+      t.equal(Client.isUsingWorker(), false, 'isUsingWorker returns false');
 
-    return pCancelled.then(function (cancelledRes) {
-      t.equal(cancelledRes, null, 'superseded computeAIMove resolves cleanly to null');
+      var board = new Board(15);
+      board.place(7, 7, C.BLACK);
+      board.place(7, 8, C.WHITE);
+      board.place(8, 7, C.BLACK);
+      board.place(6, 7, C.WHITE);
+      board.place(8, 8, C.BLACK);
 
-      // Test mid-review cancellation inside onProgress
-      var moves = [
-        [7, 7, C.BLACK],
-        [7, 8, C.WHITE],
-        [8, 7, C.BLACK],
-        [6, 7, C.WHITE],
-        [8, 8, C.BLACK],
-        [6, 8, C.WHITE]
-      ];
-      var progressCalls = 0;
-      var revCancelled = Client.reviewGame(moves, 15, { sideFilter: 'black' }, function () {
-        progressCalls++;
-        if (progressCalls === 1) {
-          Client.cancelPending();
-        }
-      });
+      var serialized = board.serialize();
+      var pCancelled = Client.computeAIMove(serialized, C.WHITE, 4, { deterministic: true });
+      var genAfterCancel = Client.cancelPending();
+      t.ok(typeof genAfterCancel === 'number' && genAfterCancel >= 1, 'cancelPending increments generation');
 
-      return revCancelled.then(function (revRes) {
-        t.equal(revRes, null, 'mid-flight cancelled reviewGame resolves cleanly to null');
-        t.equal(progressCalls, 1, 'reviewGame stops iterating immediately after cancelPending');
+      return pCancelled.then(function (cancelledRes) {
+        t.equal(cancelledRes, null, 'superseded computeAIMove resolves cleanly to null');
 
-        // Normal non-cancelled round-trip checks
-        return Client.computeAIMove(serialized, C.WHITE, 2, { deterministic: true }).then(function (aiRes) {
-          t.ok(aiRes && typeof aiRes.row === 'number' && typeof aiRes.col === 'number', 'normal computeAIMove resolves valid move');
-          return Client.analyzeCoachMove(serialized, { row: 5, col: 5 }, C.WHITE).then(function (coachRes) {
-            t.ok(coachRes && coachRes.analysis && typeof coachRes.analysis.shouldCoach === 'boolean', 'analyzeCoachMove returns { analysis, advice, praise }');
-            return Client.scanGlobal(serialized, C.WHITE).then(function (scanRes) {
-              t.ok(scanRes && Array.isArray(scanRes.dangerPoints) && Array.isArray(scanRes.goodPoints), 'scanGlobal returns dangerPoints & goodPoints');
+        // Test mid-review cancellation inside onProgress
+        var moves = [
+          [7, 7, C.BLACK],
+          [7, 8, C.WHITE],
+          [8, 7, C.BLACK],
+          [6, 7, C.WHITE],
+          [8, 8, C.BLACK],
+          [6, 8, C.WHITE]
+        ];
+        var progressCalls = 0;
+        var revCancelled = Client.reviewGame(moves, 15, { sideFilter: 'black' }, function () {
+          progressCalls++;
+          if (progressCalls === 1) {
+            Client.cancelPending();
+          }
+        });
+
+        return revCancelled.then(function (revRes) {
+          t.equal(revRes, null, 'mid-flight cancelled reviewGame resolves cleanly to null');
+          t.equal(progressCalls, 1, 'reviewGame stops iterating immediately after cancelPending');
+
+          // Normal non-cancelled round-trip checks
+          return Client.computeAIMove(serialized, C.WHITE, 2, { deterministic: true }).then(function (aiRes) {
+            t.ok(aiRes && typeof aiRes.row === 'number' && typeof aiRes.col === 'number', 'normal computeAIMove resolves valid move');
+            return Client.analyzeCoachMove(serialized, { row: 5, col: 5 }, C.WHITE).then(function (coachRes) {
+              t.ok(coachRes && coachRes.analysis && typeof coachRes.analysis.shouldCoach === 'boolean', 'analyzeCoachMove returns { analysis, advice, praise }');
+              return Client.scanGlobal(serialized, C.WHITE).then(function (scanRes) {
+                t.ok(scanRes && Array.isArray(scanRes.dangerPoints) && Array.isArray(scanRes.goodPoints), 'scanGlobal returns dangerPoints & goodPoints');
+                restoreWorkerEnv();
+              });
             });
           });
         });
+      }).catch(function (err) {
+        restoreWorkerEnv();
+        throw err;
       });
-    });
+    } catch (err) {
+      restoreWorkerEnv();
+      throw err;
+    }
   });
 
   register('test_client_worker_bridge_and_error_fallback', function (t) {
@@ -2415,6 +2439,7 @@
 
     var workerDesc = Object.getOwnPropertyDescriptor(root, 'Worker');
     var locDesc = Object.getOwnPropertyDescriptor(root, 'location');
+    var canOverrideLoc = !locDesc || locDesc.configurable;
     var instances = [];
 
     function MockWorker(scriptUrl) {
@@ -2423,9 +2448,13 @@
       this.onerror = null;
       this.terminated = false;
       this.posted = [];
+      this.shouldThrowOnPost = false;
       instances.push(this);
     }
     MockWorker.prototype.postMessage = function (msg) {
+      if (this.shouldThrowOnPost) {
+        throw new Error('DataCloneError');
+      }
       this.posted.push(msg);
     };
     MockWorker.prototype.terminate = function () {
@@ -2435,17 +2464,22 @@
     function restoreEnv() {
       if (workerDesc) Object.defineProperty(root, 'Worker', workerDesc);
       else delete root.Worker;
-      if (locDesc) Object.defineProperty(root, 'location', locDesc);
-      else delete root.location;
+      if (canOverrideLoc) {
+        if (locDesc) Object.defineProperty(root, 'location', locDesc);
+        else delete root.location;
+      }
       Client.init();
     }
 
     try {
       Object.defineProperty(root, 'Worker', { configurable: true, writable: true, value: MockWorker });
-      Object.defineProperty(root, 'location', { configurable: true, writable: true, value: { protocol: 'http:' } });
+      if (canOverrideLoc) {
+        Object.defineProperty(root, 'location', { configurable: true, writable: true, value: { protocol: 'http:' } });
+      }
 
-      var res = Client.init();
-      t.equal(res.usingWorker, true, 'http: origin enables Worker mode');
+      var isFileProtocol = typeof root.location !== 'undefined' && root.location && root.location.protocol === 'file:';
+      var res = Client.init(isFileProtocol ? { allowFileWorker: true } : undefined);
+      t.equal(res.usingWorker, true, 'http: origin (or mocked test) enables Worker mode');
       t.equal(Client.isUsingWorker(), true, 'isUsingWorker returns true');
       t.equal(instances.length, 1, 'created 1 Worker');
       t.equal(instances[0].scriptUrl, './js/engine/worker.js', 'worker uses relative path');
@@ -2490,7 +2524,24 @@
 
           return pFallback.then(function (scanOut) {
             t.ok(scanOut && Array.isArray(scanOut.dangerPoints) && Array.isArray(scanOut.goodPoints), 'in-flight request reroutes cleanly to fallback on worker.onerror');
-            restoreEnv();
+
+            // 4. Synchronous postMessage throw must re-route BOTH earlier in-flight request and failing request
+            var reinit = Client.init(isFileProtocol ? { allowFileWorker: true } : undefined);
+            t.equal(reinit.usingWorker, true, 're-enabled Worker for postMessage throw test');
+            t.equal(instances.length, 2, 'created 2nd Worker');
+
+            var pEarlier = Client.scanGlobal(ser, C.WHITE);
+            instances[1].shouldThrowOnPost = true;
+            var pThrowing = Client.computeAIMove(ser, C.WHITE, 2, { deterministic: true });
+
+            t.equal(Client.isUsingWorker(), false, 'postMessage throw switches to fallback mode');
+            t.equal(instances[1].terminated, true, 'postMessage throw terminates failed worker');
+
+            return Promise.all([pEarlier, pThrowing]).then(function (pair) {
+              t.ok(pair[0] && Array.isArray(pair[0].dangerPoints) && Array.isArray(pair[0].goodPoints), 'earlier in-flight request still resolves via fallback after second postMessage throws');
+              t.ok(pair[1] && typeof pair[1].row === 'number' && typeof pair[1].col === 'number', 'throwing postMessage request also resolves via fallback');
+              restoreEnv();
+            });
           });
         });
       }).catch(function (err) {
