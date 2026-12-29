@@ -207,7 +207,7 @@
     this._boardSize = nextSize;
 
     if (this._pendingMove) {
-      if (!this._board || !this._board.isEmpty(this._pendingMove.row, this._pendingMove.col)) {
+      if (sizeChanged || !this._board || !this._board.isEmpty(this._pendingMove.row, this._pendingMove.col)) {
         this._clearPendingMoveInternal(true);
       }
     }
