@@ -36,7 +36,8 @@
         1: { wins: 0, losses: 0, draws: 0 },
         2: { wins: 0, losses: 0, draws: 0 },
         3: { wins: 0, losses: 0, draws: 0 },
-        4: { wins: 0, losses: 0, draws: 0 }
+        4: { wins: 0, losses: 0, draws: 0 },
+        5: { wins: 0, losses: 0, draws: 0 }
       }
     };
   }

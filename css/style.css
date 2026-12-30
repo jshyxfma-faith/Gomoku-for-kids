@@ -620,30 +620,44 @@ button:disabled,
 
 .bot-preview-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 6px;
   border-radius: var(--radius-md);
   background: var(--bg-card-soft);
   border: 1px solid var(--border-warm);
 }
 
 .bot-chip {
-  flex: 1 1 0;
+  flex: 1 1 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
   min-width: 0;
-  padding: 4px;
-  font-size: 11px;
+  padding: 2px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--ink-secondary);
+  white-space: nowrap;
 }
 
 .bot-avatar {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
+}
+
+.bot-boss-chip {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 10px 12px;
+  min-height: 60px;
+  gap: 10px;
+  background: linear-gradient(135deg, #FBF8FF, #FFFBF2);
+  border-color: #D4C5EE;
 }
 
 .bot-avatar svg {

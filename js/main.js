@@ -57,8 +57,8 @@
     gameMode: 'training-play',
     boardSize: 15,
     playerColor: BLACK,
-    trainingBotLevel: 2,
-    aiBotLevel: 4,
+    trainingBotLevel: 1,
+    aiBotLevel: 1,
     familyNames: { black: '小棋手', white: '爸爸妈妈' },
     familyToolsOpen: false,
     familyHeatmapOn: false,
@@ -132,7 +132,7 @@
   }
 
   function getBotConfig(level) {
-    return C.AI_LEVELS[level] || C.AI_LEVELS[2];
+    return C.AI_LEVELS[level] || C.AI_LEVELS[1];
   }
 
   function getCurrentTurnColor() {
@@ -335,8 +335,10 @@
   function renderHomeBotPreview() {
     if (!dom.homeBotPreview) return;
     var aiStats = (state.progress && state.progress.aiStats) || {};
+    var levelIds = C.AI_LEVEL_IDS || [1, 2, 3, 4, 5];
     var html = [];
-    for (var lvl = 1; lvl <= 4; lvl++) {
+    for (var i = 0; i < levelIds.length; i++) {
+      var lvl = levelIds[i];
       var bot = getBotConfig(lvl);
       var st = aiStats[lvl] || { wins: 0, losses: 0, draws: 0 };
       html.push(
@@ -353,18 +355,33 @@
   function renderAIBotGrid() {
     if (!dom.aiBotGrid) return;
     var aiStats = (state.progress && state.progress.aiStats) || {};
+    var levelIds = C.AI_LEVEL_IDS || [1, 2, 3, 4, 5];
     var html = [];
-    for (var lvl = 1; lvl <= 4; lvl++) {
+    for (var i = 0; i < levelIds.length; i++) {
+      var lvl = levelIds[i];
       var bot = getBotConfig(lvl);
       var st = aiStats[lvl] || { wins: 0, losses: 0, draws: 0 };
       var active = lvl === state.aiBotLevel;
-      html.push(
-        '<button type="button" class="puzzle-chip' + (active ? ' is-active' : '') + '" data-ai-level="' + lvl + '" style="min-height:84px;padding:8px 6px;gap:4px;">' +
-          '<div class="bot-avatar" style="width:34px;height:34px;">' + Avatars.getSVG(bot.id) + '</div>' +
-          '<span>Lv.' + lvl + ' ' + escapeHtml(bot.name) + '</span>' +
-          '<span style="font-size:10px;font-weight:700;color:var(--ink-muted);">' + st.wins + '胜 ' + st.losses + '负 ' + st.draws + '和</span>' +
-        '</button>'
-      );
+      var isBoss = lvl === (C.MAX_AI_LEVEL || 5);
+      if (isBoss) {
+        html.push(
+          '<button type="button" class="puzzle-chip bot-boss-chip' + (active ? ' is-active' : '') + '" data-ai-level="' + lvl + '">' +
+            '<div class="bot-avatar" style="width:36px;height:36px;flex-shrink:0;">' + Avatars.getSVG(bot.id) + '</div>' +
+            '<div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;">' +
+              '<span>👑 Lv.' + lvl + ' ' + escapeHtml(bot.name) + '（' + escapeHtml(bot.title) + '）</span>' +
+              '<span style="font-size:11px;font-weight:700;color:var(--ink-muted);">战绩：' + st.wins + '胜 ' + st.losses + '负 ' + st.draws + '和</span>' +
+            '</div>' +
+          '</button>'
+        );
+      } else {
+        html.push(
+          '<button type="button" class="puzzle-chip' + (active ? ' is-active' : '') + '" data-ai-level="' + lvl + '" style="min-height:84px;padding:8px 6px;gap:4px;">' +
+            '<div class="bot-avatar" style="width:34px;height:34px;">' + Avatars.getSVG(bot.id) + '</div>' +
+            '<span>Lv.' + lvl + ' ' + escapeHtml(bot.name) + '</span>' +
+            '<span style="font-size:10px;font-weight:700;color:var(--ink-muted);">' + st.wins + '胜 ' + st.losses + '负 ' + st.draws + '和</span>' +
+          '</button>'
+        );
+      }
     }
     dom.aiBotGrid.innerHTML = html.join('');
     var cur = getBotConfig(state.aiBotLevel);

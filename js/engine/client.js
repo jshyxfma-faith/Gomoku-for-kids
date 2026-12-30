@@ -273,8 +273,9 @@
 
   function computeAIMove(serializedBoard, aiColor, level, options) {
     var Constants = Wuziqi.Constants;
-    var lvl = level === undefined ? 4 : level;
-    var cfg = Constants.AI_LEVELS[lvl] || Constants.AI_LEVELS[4];
+    var maxLvl = Constants.MAX_AI_LEVEL || 5;
+    var lvl = level === undefined ? maxLvl : level;
+    var cfg = Constants.AI_LEVELS[lvl] || Constants.AI_LEVELS[maxLvl];
     var cleanOpts = clonePlainOptions(options, true);
     var boardData = toSerializedBoard(serializedBoard);
 

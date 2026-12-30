@@ -36,6 +36,25 @@
       '</svg>'
     ].join(''),
 
+    bunny: [
+      '<svg viewBox="0 0 80 80" role="img" aria-label="萌萌小兔">',
+      '<circle cx="40" cy="40" r="38" fill="#FFF0F4" stroke="#F2A9BC" stroke-width="3"/>',
+      '<ellipse cx="29" cy="21" rx="6.8" ry="15" transform="rotate(-10 29 21)" fill="#FFFFFF" stroke="#E5CAD1" stroke-width="1.5"/>',
+      '<ellipse cx="29.5" cy="22" rx="3.4" ry="10.2" transform="rotate(-10 29.5 22)" fill="#F9C1CE"/>',
+      '<ellipse cx="51" cy="21" rx="6.8" ry="15" transform="rotate(10 51 21)" fill="#FFFFFF" stroke="#E5CAD1" stroke-width="1.5"/>',
+      '<ellipse cx="50.5" cy="22" rx="3.4" ry="10.2" transform="rotate(10 50.5 22)" fill="#F9C1CE"/>',
+      '<circle cx="40" cy="46" r="19.5" fill="#FFFFFF" stroke="#E5CAD1" stroke-width="1.5"/>',
+      '<circle cx="32" cy="43" r="2.7" fill="#36262A"/>',
+      '<circle cx="48" cy="43" r="2.7" fill="#36262A"/>',
+      '<circle cx="32.9" cy="42.1" r="0.95" fill="#FFFFFF"/>',
+      '<circle cx="48.9" cy="42.1" r="0.95" fill="#FFFFFF"/>',
+      '<circle cx="25.5" cy="49" r="3.4" fill="#F8A6B8" opacity="0.65"/>',
+      '<circle cx="54.5" cy="49" r="3.4" fill="#F8A6B8" opacity="0.65"/>',
+      '<polygon points="37.2,48.5 42.8,48.5 40,51.8" fill="#F0839C"/>',
+      '<path d="M36 54 Q38 56.8 40 54.4 Q42 56.8 44 54" fill="none" stroke="#9E5668" stroke-width="2" stroke-linecap="round"/>',
+      '</svg>'
+    ].join(''),
+
     bear: [
       '<svg viewBox="0 0 80 80" role="img" aria-label="迷糊小熊">',
       '<circle cx="40" cy="40" r="38" fill="#EAF4E8" stroke="#99C794" stroke-width="3"/>',

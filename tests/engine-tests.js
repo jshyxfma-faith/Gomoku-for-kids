@@ -199,45 +199,50 @@
     t.equal(C.SCORES.JUMP_TWO, 850);
     t.equal(C.SCORES.SLEEP_TWO, 150);
 
-    t.equal(C.AI_LEVELS[1].id, 'bear');
-    t.equal(C.AI_LEVELS[1].name, '迷糊小熊');
-    t.equal(C.AI_LEVELS[1].title, '入门陪练');
-    t.equal(C.AI_LEVELS[1].maxDepth, 2);
-    t.equal(C.AI_LEVELS[1].timeLimitMs, 250);
-    t.equal(C.AI_LEVELS[1].fileTimeLimitMs, 200);
+    t.equal(C.AI_LEVELS[1].id, 'bunny');
+    t.equal(C.AI_LEVELS[1].name, '萌萌小兔');
+    t.equal(C.AI_LEVELS[1].title, '启蒙萌新');
+    t.equal(C.AI_LEVELS[1].beginnerMode, 'novice');
+    t.equal(C.AI_LEVELS[1].maxDepth, 1);
     t.equal(C.AI_LEVELS[1].vcfDepth, 0);
-    t.equal(C.AI_LEVELS[1].topK, 12);
-    t.equal(C.AI_LEVELS[1].randomTopN, 4);
 
-    t.equal(C.AI_LEVELS[2].id, 'fox');
-    t.equal(C.AI_LEVELS[2].name, '机灵小狐');
-    t.equal(C.AI_LEVELS[2].title, '进阶棋友');
-    t.equal(C.AI_LEVELS[2].maxDepth, 3);
-    t.equal(C.AI_LEVELS[2].timeLimitMs, 450);
-    t.equal(C.AI_LEVELS[2].fileTimeLimitMs, 350);
+    t.equal(C.AI_LEVELS[2].id, 'bear');
+    t.equal(C.AI_LEVELS[2].name, '迷糊小熊');
+    t.equal(C.AI_LEVELS[2].title, '入门陪练');
+    t.equal(C.AI_LEVELS[2].beginnerMode, 'casual');
+    t.equal(C.AI_LEVELS[2].maxDepth, 1);
     t.equal(C.AI_LEVELS[2].vcfDepth, 0);
-    t.equal(C.AI_LEVELS[2].topK, 14);
-    t.equal(C.AI_LEVELS[2].randomTopN, 1);
 
-    t.equal(C.AI_LEVELS[3].id, 'panda');
-    t.equal(C.AI_LEVELS[3].name, '沉稳熊猫');
-    t.equal(C.AI_LEVELS[3].title, '校园棋王');
-    t.equal(C.AI_LEVELS[3].maxDepth, 4);
-    t.equal(C.AI_LEVELS[3].timeLimitMs, 800);
-    t.equal(C.AI_LEVELS[3].fileTimeLimitMs, 500);
-    t.equal(C.AI_LEVELS[3].vcfDepth, 6);
-    t.equal(C.AI_LEVELS[3].topK, 18);
+    t.equal(C.AI_LEVELS[3].id, 'fox');
+    t.equal(C.AI_LEVELS[3].name, '机灵小狐');
+    t.equal(C.AI_LEVELS[3].title, '进阶棋友');
+    t.equal(C.AI_LEVELS[3].maxDepth, 3);
+    t.equal(C.AI_LEVELS[3].timeLimitMs, 450);
+    t.equal(C.AI_LEVELS[3].fileTimeLimitMs, 350);
+    t.equal(C.AI_LEVELS[3].vcfDepth, 0);
+    t.equal(C.AI_LEVELS[3].topK, 14);
     t.equal(C.AI_LEVELS[3].randomTopN, 1);
 
-    t.equal(C.AI_LEVELS[4].id, 'owl');
-    t.equal(C.AI_LEVELS[4].name, '大师猫头鹰');
-    t.equal(C.AI_LEVELS[4].title, '高阶强敌');
-    t.equal(C.AI_LEVELS[4].maxDepth, 6);
-    t.equal(C.AI_LEVELS[4].timeLimitMs, 1500);
-    t.equal(C.AI_LEVELS[4].fileTimeLimitMs, 700);
-    t.equal(C.AI_LEVELS[4].vcfDepth, 14);
-    t.equal(C.AI_LEVELS[4].topK, 20);
+    t.equal(C.AI_LEVELS[4].id, 'panda');
+    t.equal(C.AI_LEVELS[4].name, '沉稳熊猫');
+    t.equal(C.AI_LEVELS[4].title, '校园棋王');
+    t.equal(C.AI_LEVELS[4].maxDepth, 4);
+    t.equal(C.AI_LEVELS[4].timeLimitMs, 800);
+    t.equal(C.AI_LEVELS[4].fileTimeLimitMs, 500);
+    t.equal(C.AI_LEVELS[4].vcfDepth, 6);
+    t.equal(C.AI_LEVELS[4].topK, 18);
     t.equal(C.AI_LEVELS[4].randomTopN, 1);
+
+    t.equal(C.AI_LEVELS[5].id, 'owl');
+    t.equal(C.AI_LEVELS[5].name, '大师猫头鹰');
+    t.equal(C.AI_LEVELS[5].title, '高阶强敌');
+    t.equal(C.AI_LEVELS[5].maxDepth, 6);
+    t.equal(C.AI_LEVELS[5].timeLimitMs, 1500);
+    t.equal(C.AI_LEVELS[5].fileTimeLimitMs, 700);
+    t.equal(C.AI_LEVELS[5].vcfDepth, 14);
+    t.equal(C.AI_LEVELS[5].topK, 20);
+    t.equal(C.AI_LEVELS[5].randomTopN, 1);
+    t.equal(C.AI_LEVELS[5].preemptOppVcf, true);
 
     t.equal(C.SKILLS.globalVision.name, '全局鹰眼');
     t.equal(C.SKILLS.jumpLayout.name, '神奇跳步');
@@ -1017,8 +1022,8 @@
     bWin.place(11, 5, C.WHITE);
     bWin.place(11, 6, C.WHITE);
     bWin.place(11, 7, C.WHITE);
-    var mWin = AI.chooseMove(bWin, C.BLACK, 4, { deterministic: true, timeLimitMs: 400 });
-    t.ok((mWin.row === 7 && mWin.col === 3) || (mWin.row === 7 && mWin.col === 8), 'Lv.4 takes 1-move FIVE');
+    var mWin = AI.chooseMove(bWin, C.BLACK, 5, { deterministic: true, timeLimitMs: 400 });
+    t.ok((mWin.row === 7 && mWin.col === 3) || (mWin.row === 7 && mWin.col === 8), 'Lv.5 takes 1-move FIVE');
 
     // 2. Always blocks opponent 1-move FIVE
     var bBlock5 = new Board(15);
@@ -1029,8 +1034,8 @@
     bBlock5.place(10, 6, C.WHITE);
     bBlock5.place(10, 7, C.WHITE);
     bBlock5.place(10, 8, C.BLACK);
-    var mBlock5 = AI.chooseMove(bBlock5, C.BLACK, 4, { deterministic: true, timeLimitMs: 400 });
-    t.deepEqual({ row: mBlock5.row, col: mBlock5.col }, { row: 10, col: 3 }, 'Lv.4 blocks opponent 1-move FIVE');
+    var mBlock5 = AI.chooseMove(bBlock5, C.BLACK, 5, { deterministic: true, timeLimitMs: 400 });
+    t.deepEqual({ row: mBlock5.row, col: mBlock5.col }, { row: 10, col: 3 }, 'Lv.5 blocks opponent 1-move FIVE');
 
     // 3. Always blocks opponent LIVE_THREE when no faster win exists
     var bBlockL3 = new Board(15);
@@ -1039,10 +1044,10 @@
     bBlockL3.place(7, 7, C.WHITE);
     bBlockL3.place(5, 5, C.BLACK);
     bBlockL3.place(10, 10, C.BLACK);
-    var mBlockL3 = AI.chooseMove(bBlockL3, C.BLACK, 4, { deterministic: true, timeLimitMs: 500 });
+    var mBlockL3 = AI.chooseMove(bBlockL3, C.BLACK, 5, { deterministic: true, timeLimitMs: 500 });
     t.ok(
       mBlockL3.row === 7 && (mBlockL3.col === 4 || mBlockL3.col === 8),
-      'Lv.4 blocks opponent LIVE_THREE at (7,4) or (7,8), got (' + mBlockL3.row + ',' + mBlockL3.col + ')'
+      'Lv.5 blocks opponent LIVE_THREE at (7,4) or (7,8), got (' + mBlockL3.row + ',' + mBlockL3.col + ')'
     );
 
     // 4. Always blocks opponent JUMP_THREE (_O_OO_) when no faster win exists
@@ -1052,10 +1057,10 @@
     bBlockJ3.place(7, 8, C.WHITE);
     bBlockJ3.place(5, 5, C.BLACK);
     bBlockJ3.place(10, 10, C.BLACK);
-    var mBlockJ3 = AI.chooseMove(bBlockJ3, C.BLACK, 4, { deterministic: true, timeLimitMs: 500 });
+    var mBlockJ3 = AI.chooseMove(bBlockJ3, C.BLACK, 5, { deterministic: true, timeLimitMs: 500 });
     t.ok(
       mBlockJ3.row === 7 && (mBlockJ3.col === 4 || mBlockJ3.col === 6 || mBlockJ3.col === 9),
-      'Lv.4 blocks opponent JUMP_THREE, got (' + mBlockJ3.row + ',' + mBlockJ3.col + ')'
+      'Lv.5 blocks opponent JUMP_THREE, got (' + mBlockJ3.row + ',' + mBlockJ3.col + ')'
     );
 
     // 5. Takes FOUR_THREE over blocking opponent LIVE_THREE
@@ -1070,13 +1075,83 @@
     b43.place(12, 5, C.WHITE);
     b43.place(12, 6, C.WHITE);
     b43.place(12, 7, C.WHITE);
-    var m43 = AI.chooseMove(b43, C.BLACK, 4, { deterministic: true, timeLimitMs: 500 });
-    t.deepEqual({ row: m43.row, col: m43.col }, { row: 7, col: 7 }, 'Lv.4 takes FOUR_THREE over blocking opponent LIVE_THREE');
+    var m43 = AI.chooseMove(b43, C.BLACK, 5, { deterministic: true, timeLimitMs: 500 });
+    t.deepEqual({ row: m43.row, col: m43.col }, { row: 7, col: 7 }, 'Lv.5 takes FOUR_THREE over blocking opponent LIVE_THREE');
 
     // 6. Opening move 0 plays center
     var bEmpty = new Board(13);
-    var mOpen = AI.chooseMove(bEmpty, C.BLACK, 4, { deterministic: true });
+    var mOpen = AI.chooseMove(bEmpty, C.BLACK, 5, { deterministic: true });
     t.deepEqual({ row: mOpen.row, col: mOpen.col }, { row: 6, col: 6 }, 'move 0 plays exact center on 13x13');
+  });
+
+  register('test_ai_beginner_levels_gentle_for_kids', function (t) {
+    var AI = root.Wuziqi.AI;
+    var C = root.Wuziqi.Constants;
+    var Board = root.Wuziqi.Board;
+
+    // 1. Lv.1 萌萌小兔: misses opponent RUSH_FOUR when rng > blockFourProb (0.35), blocks when rng < 0.35
+    var bFour = new Board(15);
+    bFour.place(7, 4, C.BLACK);
+    bFour.place(7, 5, C.BLACK);
+    bFour.place(7, 6, C.BLACK);
+    bFour.place(7, 7, C.BLACK);
+    bFour.place(7, 8, C.WHITE);
+    bFour.place(6, 5, C.WHITE);
+    bFour.place(8, 6, C.WHITE);
+
+    var m1MissFour = AI.chooseMove(bFour, C.WHITE, 1, { rng: function () { return 0.9; } });
+    t.ok(bFour.isEmpty(m1MissFour.row, m1MissFour.col), 'Lv.1 returns legal move when distracted on RUSH_FOUR');
+    t.ok(!(m1MissFour.row === 7 && m1MissFour.col === 3), 'Lv.1 misses RUSH_FOUR when rng=0.9 so beginner kids can win');
+    // Must still stay near existing stones (Chebyshev <= 2), never random corner
+    var minDist = 99;
+    for (var i = 0; i < bFour.history.length; i++) {
+      var st = bFour.history[i];
+      var d = Math.max(Math.abs(m1MissFour.row - st.row), Math.abs(m1MissFour.col - st.col));
+      if (d < minDist) minDist = d;
+    }
+    t.ok(minDist <= 2, 'Lv.1 stays close to existing stones (dist=' + minDist + ')');
+
+    var m1BlockFour = AI.chooseMove(bFour, C.WHITE, 1, { rng: function () { return 0.1; } });
+    t.deepEqual({ row: m1BlockFour.row, col: m1BlockFour.col }, { row: 7, col: 3 }, 'Lv.1 blocks RUSH_FOUR when rng=0.1');
+
+    // 2. Lv.1 萌萌小兔: misses opponent LIVE_THREE when rng=0.5 (above 0.15)
+    var bL3 = new Board(15);
+    bL3.place(7, 5, C.BLACK);
+    bL3.place(7, 6, C.BLACK);
+    bL3.place(7, 7, C.BLACK);
+    bL3.place(5, 5, C.WHITE);
+    bL3.place(5, 6, C.WHITE);
+    var m1MissL3 = AI.chooseMove(bL3, C.WHITE, 1, { rng: function () { return 0.5; } });
+    t.ok(
+      !(m1MissL3.row === 7 && (m1MissL3.col === 4 || m1MissL3.col === 8)),
+      'Lv.1 does not reliably block LIVE_THREE when rng=0.5'
+    );
+
+    // 3. Lv.2 迷糊小熊: takes immediate FIVE reliably, blocks RUSH_FOUR at rng=0.5 (<0.80), misses JUMP_THREE at rng=0.5 (>0.25)
+    var bBearWin = new Board(15);
+    bBearWin.place(6, 4, C.WHITE);
+    bBearWin.place(6, 5, C.WHITE);
+    bBearWin.place(6, 6, C.WHITE);
+    bBearWin.place(6, 7, C.WHITE);
+    bBearWin.place(6, 8, C.BLACK);
+    bBearWin.place(9, 5, C.BLACK);
+    var m2Win = AI.chooseMove(bBearWin, C.WHITE, 2, { rng: function () { return 0.9; } });
+    t.deepEqual({ row: m2Win.row, col: m2Win.col }, { row: 6, col: 3 }, 'Lv.2 always completes own immediate FIVE');
+
+    var m2BlockFour = AI.chooseMove(bFour, C.WHITE, 2, { rng: function () { return 0.5; } });
+    t.deepEqual({ row: m2BlockFour.row, col: m2BlockFour.col }, { row: 7, col: 3 }, 'Lv.2 blocks RUSH_FOUR when rng=0.5');
+
+    var bJ3 = new Board(15);
+    bJ3.place(7, 5, C.BLACK);
+    bJ3.place(7, 7, C.BLACK);
+    bJ3.place(7, 8, C.BLACK);
+    bJ3.place(5, 5, C.WHITE);
+    bJ3.place(5, 6, C.WHITE);
+    var m2MissJ3 = AI.chooseMove(bJ3, C.WHITE, 2, { rng: function () { return 0.5; } });
+    t.ok(
+      !(m2MissJ3.row === 7 && (m2MissJ3.col === 4 || m2MissJ3.col === 6 || m2MissJ3.col === 9)),
+      'Lv.2 misses JUMP_THREE when rng=0.5, rewarding kids for using jump-steps'
+    );
   });
 
   register('test_ai_strength_gradient_and_budget', function (t) {
@@ -1102,11 +1177,11 @@
         var wallMs = Date.now() - t0;
 
         t.ok(board.isEmpty(res.row, res.col), 'AI returned legal empty cell (' + res.row + ',' + res.col + ')');
-        if (lvl === 4) {
+        if (lvl === 5) {
           if (wallMs > lv4MaxElapsed) lv4MaxElapsed = wallMs;
           t.ok(
             wallMs <= limit + 250,
-            'Lv.4 move exceeded budget: ' + wallMs + 'ms > ' + (limit + 250) + 'ms (ply ' + ply + ', reason=' + res.reason + ')'
+            'Lv.5 move exceeded budget: ' + wallMs + 'ms > ' + (limit + 250) + 'ms (ply ' + ply + ', reason=' + res.reason + ')'
           );
         }
 
@@ -1124,10 +1199,11 @@
     }
 
     var matchups = [
-      { label: 'Lv4(B) vs Lv1(W)', b: 4, w: 1, bLim: 350, wLim: 80, expect: C.BLACK },
-      { label: 'Lv1(B) vs Lv4(W)', b: 1, w: 4, bLim: 80, wLim: 350, expect: C.WHITE },
-      { label: 'Lv4(B) vs Lv2(W)', b: 4, w: 2, bLim: 350, wLim: 120, expect: C.BLACK },
-      { label: 'Lv2(B) vs Lv4(W)', b: 2, w: 4, bLim: 120, wLim: 350, expect: C.WHITE }
+      { label: 'Lv5(B) vs Lv1(W)', b: 5, w: 1, bLim: 350, wLim: 60, expect: C.BLACK },
+      { label: 'Lv1(B) vs Lv5(W)', b: 1, w: 5, bLim: 60, wLim: 350, expect: C.WHITE },
+      { label: 'Lv5(B) vs Lv3(W)', b: 5, w: 3, bLim: 350, wLim: 120, expect: C.BLACK },
+      { label: 'Lv3(B) vs Lv5(W)', b: 3, w: 5, bLim: 120, wLim: 350, expect: C.WHITE },
+      { label: 'Lv3(B) vs Lv1(W)', b: 3, w: 1, bLim: 120, wLim: 60, expect: C.BLACK }
     ];
 
     for (var i = 0; i < matchups.length; i++) {
@@ -1168,9 +1244,9 @@
     t.ok(typeof cands[0].heuristic === 'number', 'candidate includes heuristic score');
 
     var opts = { maxDepth: 3, timeLimitMs: 5000, deterministic: true };
-    var syncRes = AI.chooseMove(b, C.WHITE, 4, opts);
+    var syncRes = AI.chooseMove(b, C.WHITE, 5, opts);
 
-    var iter = AI.chooseMoveStepwise(b, C.WHITE, 4, opts);
+    var iter = AI.chooseMoveStepwise(b, C.WHITE, 5, opts);
     var steps = 0;
     var step = null;
     do {
@@ -1264,7 +1340,7 @@
         }
         return { win: false, move: null, line: [], nodes: 5, aborted: true };
       };
-      var resPartial = AI.chooseMove(bPreempt, C.BLACK, 4, {
+      var resPartial = AI.chooseMove(bPreempt, C.BLACK, 5, {
         maxDepth: 2,
         timeLimitMs: 500,
         deterministic: true
@@ -1290,7 +1366,7 @@
         }
         return { win: false, move: null, line: [], nodes: 5, aborted: true };
       };
-      var resAllAbort = AI.chooseMove(bPreempt, C.BLACK, 4, {
+      var resAllAbort = AI.chooseMove(bPreempt, C.BLACK, 5, {
         maxDepth: 2,
         timeLimitMs: 500,
         deterministic: true
@@ -1327,7 +1403,7 @@
     var vcfCheck = VCF.findVCF(bTrap, C.BLACK, 12, 200);
     t.equal(vcfCheck.win, false, 'VCF rejects FOUR_THREE when forced block creates defender counter-rush-four');
 
-    var iter = AI.chooseMoveStepwise(bTrap, C.BLACK, 4, {
+    var iter = AI.chooseMoveStepwise(bTrap, C.BLACK, 5, {
       maxDepth: 2,
       timeLimitMs: 1000,
       deterministic: true
@@ -2569,9 +2645,10 @@
     var Avatars = root.Wuziqi && root.Wuziqi.Avatars;
     t.ok(Avatars && typeof Avatars.getSVG === 'function', 'Wuziqi.Avatars.getSVG should exist');
 
-    var ids = ['coach', 'bear', 'fox', 'panda', 'owl', 'kid', 'parent'];
+    var ids = ['coach', 'bunny', 'bear', 'fox', 'panda', 'owl', 'kid', 'parent'];
     for (var i = 0; i < ids.length; i++) {
       var id = ids[i];
+      t.ok(Avatars.IDS.indexOf(id) !== -1, id + ' is registered in Avatars.IDS');
       var svg = Avatars.getSVG(id);
       t.equal(typeof svg, 'string', id + ' returns string');
       t.ok(svg.indexOf('<svg') === 0, id + ' starts with <svg');

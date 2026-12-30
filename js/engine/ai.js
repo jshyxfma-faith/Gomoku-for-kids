@@ -79,7 +79,8 @@
   }
 
   function getLevelConfig(level) {
-    return AI_LEVELS[level] || AI_LEVELS[4];
+    var fallbackLvl = C.MAX_AI_LEVEL || 5;
+    return AI_LEVELS[level] || AI_LEVELS[fallbackLvl];
   }
 
   function evaluatePosition(board, color) {
@@ -530,10 +531,258 @@
     return pool[0];
   }
 
+  function chooseBeginnerMove(board, aiColor, cfg, deterministic, rng) {
+    var size = board.size;
+    var center = (size - 1) >> 1;
+    var oppColor = opponent(aiColor);
+    var rand = typeof rng === 'function' ? rng : Math.random;
+    var isNovice = cfg.beginnerMode === 'novice';
+
+    // Empty board: gentle near-center opening
+    if (board.moveCount === 0) {
+      if (deterministic) {
+        return { row: center, col: center, score: 0, reason: 'beginner' };
+      }
+      var dr0 = Math.floor(rand() * 3) - 1;
+      var dc0 = Math.floor(rand() * 3) - 1;
+      return { row: center + dr0, col: center + dc0, score: 0, reason: 'beginner' };
+    }
+
+    // Move 1: friendly neighbor cell next to the player's first stone
+    if (board.moveCount === 1) {
+      var first = board.history[0];
+      var adj = [];
+      for (var dr = -1; dr <= 1; dr++) {
+        for (var dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          var nr = first.row + dr;
+          var nc = first.col + dc;
+          if (board.isEmpty(nr, nc)) {
+            adj.push({ row: nr, col: nc });
+          }
+        }
+      }
+      if (adj.length > 0) {
+        var idx1 = deterministic ? 0 : Math.floor(rand() * adj.length);
+        return { row: adj[idx1].row, col: adj[idx1].col, score: 0, reason: 'beginner' };
+      }
+    }
+
+    // Gather nearby empty cells (Chebyshev <= 2 around existing stones)
+    var cells = board.cells;
+    var total = size * size;
+    for (var m = 0; m < total; m++) {
+      CAND_MARK[m] = 0;
+    }
+    for (var r = 0; r < size; r++) {
+      var rBase = r * size;
+      for (var c = 0; c < size; c++) {
+        if (cells[rBase + c] === EMPTY) continue;
+        var rMin = r - 2; if (rMin < 0) rMin = 0;
+        var rMax = r + 2; if (rMax >= size) rMax = size - 1;
+        var cMin = c - 2; if (cMin < 0) cMin = 0;
+        var cMax = c + 2; if (cMax >= size) cMax = size - 1;
+        for (var rr = rMin; rr <= rMax; rr++) {
+          var rrBase = rr * size;
+          for (var cc = cMin; cc <= cMax; cc++) {
+            if (cells[rrBase + cc] === EMPTY) {
+              CAND_MARK[rrBase + cc] = 1;
+            }
+          }
+        }
+      }
+    }
+
+    var lastMove = board.history.length > 0 ? board.history[board.history.length - 1] : null;
+    var atkWins = [];
+    var defWins = [];
+    var atkLiveFours = [];
+    var defLiveThreeBlocks = [];
+    var defJumpThreeBlocks = [];
+    var softPool = [];
+
+    for (var pr = 0; pr < size; pr++) {
+      var pBase = pr * size;
+      for (var pc = 0; pc < size; pc++) {
+        if (!CAND_MARK[pBase + pc]) continue;
+        var atk = P.analyzePoint(board, pr, pc, aiColor);
+        var def = P.analyzePoint(board, pr, pc, oppColor);
+
+        if (atk.hasFive) {
+          atkWins.push({ row: pr, col: pc, score: atk.score });
+          continue;
+        }
+        if (def.hasFive) {
+          defWins.push({ row: pr, col: pc, score: def.score });
+          continue;
+        }
+
+        var isDefLiveFourSpot = def.hasLiveFour || def.isDoubleFour || def.isFourThree;
+        if (atk.hasLiveFour || atk.isDoubleFour) {
+          atkLiveFours.push({ row: pr, col: pc, score: atk.score });
+        }
+        if (isDefLiveFourSpot) {
+          var isJumpBlock = def.hasJumpPattern && !def.hasLiveFour;
+          // Distinguish blocking a contiguous LIVE_THREE vs a JUMP_THREE
+          // Note: placing oppColor at a JUMP_THREE gap makes LIVE_FOUR with isJump=false,
+          // so check if any neighbor along the axis had a gap on the current board.
+          var jumpThreatDir = false;
+          for (var d = 0; d < def.directions.length; d++) {
+            var di = def.directions[d];
+            if (di.type === C.PATTERNS.LIVE_FOUR || di.type === C.PATTERNS.RUSH_FOUR) {
+              var stList = di.stones;
+              if (stList && stList.length >= 4) {
+                var spans = Math.max(
+                  Math.abs(stList[stList.length - 1][0] - stList[0][0]),
+                  Math.abs(stList[stList.length - 1][1] - stList[0][1])
+                );
+                if (spans > stList.length - 1) {
+                  jumpThreatDir = true;
+                  break;
+                }
+              }
+              // Also check if (pr, pc) sits strictly between two opponent stones (classic jump-three gap!)
+              var drD = C.DIRS[di.dir][0];
+              var dcD = C.DIRS[di.dir][1];
+              if (board.get(pr - drD, pc - dcD) === oppColor && board.get(pr + drD, pc + dcD) === oppColor) {
+                jumpThreatDir = true;
+                break;
+              }
+            }
+          }
+          if (jumpThreatDir || isJumpBlock) {
+            defJumpThreeBlocks.push({ row: pr, col: pc, score: def.score });
+          } else {
+            defLiveThreeBlocks.push({ row: pr, col: pc, score: def.score });
+          }
+        }
+
+        // Compute a gentle, kid-friendly local score:
+        // stays near recent/own stones, prefers building small 2-3 stone lines, avoids sharp killers
+        var nearLast = lastMove
+          ? Math.max(Math.abs(pr - lastMove.row), Math.abs(pc - lastMove.col))
+          : 2;
+        var nearBonus = nearLast === 1 ? 650 : (nearLast === 2 ? 250 : 0);
+        var centerBonus = (size - (Math.abs(pr - center) + Math.abs(pc - center))) * 15;
+
+        // Check if adjacent to own stone (beginners naturally like sticking next to their own pieces)
+        var touchesOwn = false;
+        for (var ar = -1; ar <= 1 && !touchesOwn; ar++) {
+          for (var ac = -1; ac <= 1 && !touchesOwn; ac++) {
+            if (ar === 0 && ac === 0) continue;
+            if (board.get(pr + ar, pc + ac) === aiColor) {
+              touchesOwn = true;
+            }
+          }
+        }
+
+        var localScore;
+        if (isNovice) {
+          // Novice bunny: soft capped attack, ignores threats, enjoys hugging nearby stones
+          var cappedAtk = Math.min(atk.score, 2200);
+          var gentleDef = Math.min(def.score, 600);
+          localScore = cappedAtk + Math.round(gentleDef * 0.25) + nearBonus + (touchesOwn ? 500 : 0) + centerBonus;
+          // Actively deprioritize accidental live-four blocks so novice genuinely misses threats when distracted
+          if (isDefLiveFourSpot) {
+            localScore -= 3000;
+          }
+        } else {
+          // Casual bear: simple 1-ply local awareness, softens killer forks
+          var casualAtk = Math.min(atk.score, 11000);
+          var casualDef = isDefLiveFourSpot ? 1200 : Math.min(def.score, 2500);
+          localScore = casualAtk + Math.round(casualDef * 0.5) + nearBonus + (touchesOwn ? 300 : 0) + centerBonus;
+          if (isDefLiveFourSpot) {
+            localScore -= 2000;
+          }
+        }
+
+        softPool.push({ row: pr, col: pc, score: localScore });
+      }
+    }
+
+    // 1. Immediate FIVE win (Lv.1 bunny occasionally distracted; Lv.2 bear always sees 5-in-a-row)
+    if (atkWins.length > 0) {
+      var takeWinProb = cfg.takeWinProb !== undefined ? cfg.takeWinProb : 1.0;
+      if (deterministic ? (takeWinProb >= 1.0) : (rand() < takeWinProb)) {
+        return { row: atkWins[0].row, col: atkWins[0].col, score: MATE_SCORE - 1, reason: 'immediate_win' };
+      }
+    }
+
+    // 2. Blocking opponent's 4-in-a-row (immediate FIVE threat)
+    if (defWins.length > 0) {
+      var blockFourProb = cfg.blockFourProb !== undefined ? cfg.blockFourProb : 0.8;
+      if (!deterministic && rand() < blockFourProb) {
+        return { row: defWins[0].row, col: defWins[0].col, score: 0, reason: 'beginner_block' };
+      }
+      if (deterministic && blockFourProb >= 0.75) {
+        return { row: defWins[0].row, col: defWins[0].col, score: 0, reason: 'beginner_block' };
+      }
+    }
+
+    // 3. Optional own LIVE_FOUR attack (softened so beginner bots don't ruthlessly punish kids)
+    if (atkLiveFours.length > 0) {
+      var takeL4Prob = cfg.takeLiveFourProb !== undefined ? cfg.takeLiveFourProb : 0.5;
+      if (!deterministic && rand() < takeL4Prob) {
+        return { row: atkLiveFours[0].row, col: atkLiveFours[0].col, score: 50000, reason: 'beginner_attack' };
+      }
+    }
+
+    // 4. Blocking opponent's LIVE_THREE / JUMP_THREE (often missed so kids can win by building live-three / jump-three!)
+    if (defLiveThreeBlocks.length > 0) {
+      var b3Prob = cfg.blockThreeProb !== undefined ? cfg.blockThreeProb : 0.35;
+      if (!deterministic && rand() < b3Prob) {
+        var b3Idx = Math.floor(rand() * defLiveThreeBlocks.length);
+        return { row: defLiveThreeBlocks[b3Idx].row, col: defLiveThreeBlocks[b3Idx].col, score: 0, reason: 'beginner_block' };
+      }
+    }
+    if (defJumpThreeBlocks.length > 0) {
+      var bj3Prob = cfg.blockJumpThreeProb !== undefined ? cfg.blockJumpThreeProb : 0.2;
+      if (!deterministic && rand() < bj3Prob) {
+        var bjIdx = Math.floor(rand() * defJumpThreeBlocks.length);
+        return { row: defJumpThreeBlocks[bjIdx].row, col: defJumpThreeBlocks[bjIdx].col, score: 0, reason: 'beginner_block' };
+      }
+    }
+
+    // 5. Gentle nearby move from softPool
+    if (softPool.length === 0) {
+      if (defWins.length > 0) return { row: defWins[0].row, col: defWins[0].col, score: 0, reason: 'beginner' };
+      if (atkWins.length > 0) return { row: atkWins[0].row, col: atkWins[0].col, score: 0, reason: 'beginner' };
+      return { row: -1, col: -1, score: 0, reason: 'no_move' };
+    }
+
+    softPool.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      if (a.row !== b.row) return a.row - b.row;
+      return a.col - b.col;
+    });
+
+    var topCount = Math.min(softPool.length, cfg.randomTopN || 6);
+    if (deterministic) {
+      // Pick a modest non-optimal nearby move deterministically for reproducible tests
+      var detIdx = isNovice ? Math.min(2, topCount - 1) : Math.min(1, topCount - 1);
+      return { row: softPool[detIdx].row, col: softPool[detIdx].col, score: softPool[detIdx].score, reason: 'beginner' };
+    }
+
+    var totalW = 0;
+    for (var w = 0; w < topCount; w++) {
+      // Flatter weights for novice bunny so it plays more varied, playful beginner moves
+      totalW += isNovice ? (topCount - Math.floor(w / 2)) : (topCount - w);
+    }
+    var pick = rand() * totalW;
+    for (var p = 0; p < topCount; p++) {
+      pick -= isNovice ? (topCount - Math.floor(p / 2)) : (topCount - p);
+      if (pick <= 0) {
+        return { row: softPool[p].row, col: softPool[p].col, score: softPool[p].score, reason: 'beginner' };
+      }
+    }
+    return { row: softPool[0].row, col: softPool[0].col, score: softPool[0].score, reason: 'beginner' };
+  }
+
   function chooseMoveStepwise(boardInput, aiColor, level, options) {
     var startTime = Date.now();
     var opts = options || {};
-    var cfg = getLevelConfig(level === undefined ? 4 : level);
+    var defaultLvl = C.MAX_AI_LEVEL || 5;
+    var cfg = getLevelConfig(level === undefined ? defaultLvl : level);
     var board = boardInput.clone();
     var size = board.size;
     var oppColor = opponent(aiColor);
@@ -541,6 +790,7 @@
     var maxDepth = opts.maxDepth !== undefined ? opts.maxDepth : cfg.maxDepth;
     var timeLimitMs = opts.timeLimitMs !== undefined ? opts.timeLimitMs : cfg.timeLimitMs;
     var deterministic = !!opts.deterministic;
+    var customRng = typeof opts.rng === 'function' ? opts.rng : null;
     var onDepthDone = typeof opts.onDepthDone === 'function' ? opts.onDepthDone : null;
     var topK = cfg.topK || 20;
     var vcfDepth = cfg.vcfDepth || 0;
@@ -804,6 +1054,14 @@
         return;
       }
 
+      // 0. Dedicated kid-friendly beginner engine (Lv.1 萌萌小兔 / Lv.2 迷糊小熊)
+      if (cfg.beginnerMode) {
+        var bMove = chooseBeginnerMove(board, aiColor, cfg, deterministic, customRng);
+        finished = true;
+        bestResult = makeResult(bMove.row, bMove.col, bMove.score, 1, 1, bMove.reason, null, startTime);
+        return;
+      }
+
       // 1. Opening book (moves 0-2)
       if (board.moveCount <= 2) {
         var openMove = pickOpeningMove(board, deterministic);
@@ -871,8 +1129,8 @@
         return;
       }
 
-      // 5. Lv.4 opponent VCF preemption
-      if (level >= 4 && VCF && vcfDepth > 0 && reasonTag !== 'forced_block') {
+      // 5. Master-level opponent VCF preemption (Lv.5 大师猫头鹰)
+      if (cfg.preemptOppVcf && VCF && vcfDepth > 0 && reasonTag !== 'forced_block') {
         var remainOpp = deadline - Date.now();
         var oppVcfBudget = Math.min(250, Math.floor(timeLimitMs * 0.18), remainOpp);
         if (oppVcfBudget >= 15) {

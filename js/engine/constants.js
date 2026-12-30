@@ -54,23 +54,48 @@
   var AI_LEVELS = {
     1: {
       level: 1,
-      id: 'bear',
-      name: '迷糊小熊',
-      title: '入门陪练',
-      desc: '刚刚学会五子棋的小熊，会抓五连和堵四连，偶尔会走神哦！',
-      maxDepth: 2,
-      timeLimitMs: 250,
-      fileTimeLimitMs: 200,
+      id: 'bunny',
+      name: '萌萌小兔',
+      title: '启蒙萌新',
+      desc: '刚开始学下棋的小兔子，最喜欢挨着棋子慢慢玩，经常忘记堵三连和四连，最适合刚入门练信心！',
+      beginnerMode: 'novice',
+      takeWinProb: 0.75,
+      blockFourProb: 0.35,
+      blockThreeProb: 0.15,
+      blockJumpThreeProb: 0.08,
+      takeLiveFourProb: 0.20,
+      maxDepth: 1,
+      timeLimitMs: 120,
+      fileTimeLimitMs: 100,
       vcfDepth: 0,
-      topK: 12,
-      randomTopN: 4
+      topK: 10,
+      randomTopN: 8
     },
     2: {
       level: 2,
+      id: 'bear',
+      name: '迷糊小熊',
+      title: '入门陪练',
+      desc: '憨憨的小熊大多时候会堵四连，但经常看不出活三和跳活三，学会三连就能赢它啦！',
+      beginnerMode: 'casual',
+      takeWinProb: 1.0,
+      blockFourProb: 0.80,
+      blockThreeProb: 0.40,
+      blockJumpThreeProb: 0.25,
+      takeLiveFourProb: 0.55,
+      maxDepth: 1,
+      timeLimitMs: 180,
+      fileTimeLimitMs: 150,
+      vcfDepth: 0,
+      topK: 10,
+      randomTopN: 6
+    },
+    3: {
+      level: 3,
       id: 'fox',
       name: '机灵小狐',
       title: '进阶棋友',
-      desc: '反应灵敏的小狐狸，会防活三和冲四，最适合巩固基本功！',
+      desc: '反应灵敏的小狐狸，会稳健防活三和冲四，最适合练习一石二鸟与双杀！',
       maxDepth: 3,
       timeLimitMs: 450,
       fileTimeLimitMs: 350,
@@ -78,8 +103,8 @@
       topK: 14,
       randomTopN: 1
     },
-    3: {
-      level: 3,
+    4: {
+      level: 4,
       id: 'panda',
       name: '沉稳熊猫',
       title: '校园棋王',
@@ -91,8 +116,8 @@
       topK: 18,
       randomTopN: 1
     },
-    4: {
-      level: 4,
+    5: {
+      level: 5,
       id: 'owl',
       name: '大师猫头鹰',
       title: '高阶强敌',
@@ -102,9 +127,13 @@
       fileTimeLimitMs: 700,
       vcfDepth: 14,
       topK: 20,
-      randomTopN: 1
+      randomTopN: 1,
+      preemptOppVcf: true
     }
   };
+
+  var AI_LEVEL_IDS = [1, 2, 3, 4, 5];
+  var MAX_AI_LEVEL = 5;
 
   var SKILLS = {
     globalVision: {
@@ -154,6 +183,8 @@
     PATTERNS: PATTERNS,
     SCORES: SCORES,
     AI_LEVELS: AI_LEVELS,
+    AI_LEVEL_IDS: AI_LEVEL_IDS,
+    MAX_AI_LEVEL: MAX_AI_LEVEL,
     SKILLS: SKILLS
   };
 })(globalThis);

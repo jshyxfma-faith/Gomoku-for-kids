@@ -1016,7 +1016,7 @@
     // Search-assisted tiers 7–9: JUMP_LAYOUT, ATTACK_DEFEND_COMBO, BETTER_GLOBAL_SPOT
     // ---------------------------------------------------------
     var aiBudget = Math.max(80, Math.floor(timeLimitMs * 0.55));
-    var aiRes = AI.chooseMove(preBoard, playerColor, searchDepth >= 4 ? 3 : 2, {
+    var aiRes = AI.chooseMove(preBoard, playerColor, searchDepth >= 4 ? 4 : 3, {
       maxDepth: searchDepth,
       timeLimitMs: aiBudget,
       deterministic: true
@@ -1049,7 +1049,7 @@
     var work = preBoard.clone();
     work.place(childMove.row, childMove.col, playerColor);
     var oppEvalDepth = Math.max(1, searchDepth - 1);
-    var oppEvalLevel = oppEvalDepth >= 3 ? 3 : 2;
+    var oppEvalLevel = oppEvalDepth >= 3 ? 4 : 3;
     var childBudget = Math.max(50, Math.min(180, Math.floor(timeLimitMs * 0.35)));
     var oppRes = AI.chooseMove(work, oppColor, oppEvalLevel, {
       maxDepth: oppEvalDepth,
